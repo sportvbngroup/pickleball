@@ -5,6 +5,7 @@ import { withDefaults, category as catInfo } from './core/settings.js';
 import { assignCodes, cleanPlayers, dedupeRawKeys, sha256, describeRawKey, normalizeName } from './core/registration.js';
 import { registrationEmails, sponsorEmails } from './core/mail-template.js';
 import { siteUrl } from './lib-loader.js';
+import { DEFAULT_LOGO } from './core/brand.js';
 
 export class StoreError extends Error {
   constructor(code, message, details = []) {
@@ -115,7 +116,11 @@ export async function saveSettings(patch) {
 }
 
 const assetCache = new Map();
+const assetDefault = (name, data) => data || (name === 'logo' ? DEFAULT_LOGO : '');
 export async function getAsset(name) {
+  return assetDefault(name, await loadAsset(name));
+}
+async function loadAsset(name) {
   if (session.demo) return demoGetBlob('asset', name);
   if (assetCache.has(name)) return assetCache.get(name);
   const fs = await fsReady();

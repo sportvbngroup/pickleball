@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="568" height="400" viewBox="0 0 284 200">
+  <title>VBN GROUP</title>
+  <g fill="none" stroke="#D7262F" stroke-width="21" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M30 74 L74 140 L106 22"/>
+    <circle cx="127" cy="104" r="36"/>
+    <path d="M190 140 V102 A33 33 0 0 1 256 102 V140"/>
+  </g>
+  <text x="143" y="186" text-anchor="middle" fill="#D7262F" font-family="Montserrat, Arial, Helvetica, sans-serif" font-weight="700" font-size="21" letter-spacing="17">GROUP</text>
+</svg>
