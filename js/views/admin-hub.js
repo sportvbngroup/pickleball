@@ -1,108 +1,64 @@
 import { esc, icon } from '../dom.js';
-import { ROLE_LABEL, firestore, changeMyPassword } from '../firebase.js';
-import { validatePassword } from '../core/accounts.js';
-import { isTestEvent, switchEvent, MAIN_EVENT_ID, TEST_EVENT_ID, sub, eventDoc, save } from '../data.js';
+import { session, isStaff, isAdmin } from '../firebase.js';
+import { watchRegistrations, watchCheckins, watchSponsors, watchSettings } from '../store.js';
+import { computeStats } from '../core/stats.js';
+import { CATEGORY_IDS, categoryName } from '../core/settings.js';
 import * as login from './login.js';
 
-const ADMIN_LINKS = [
-  ['#/cai-dat', 'Cài đặt giải'],
-  ['#/nguoi-choi', 'Người chơi và cặp'],
-  ['#/xep-lich', 'Xếp lịch và điều hành sân'],
-  ['#/phan-quyen', 'Phân quyền và tạo tài khoản'],
-];
-const REFEREE_LINKS = [['#/san-cua-toi', 'Sân của tôi (bấm điểm)']];
-
-const list = (links) => `<ul class="list">${links.map(([href, label]) => `
-  <li><a class="list-item" href="${href}"><span>${esc(label)}</span><span class="chev">›</span></a></li>`).join('')}</ul>`;
-
-// Nút "Quản trị" trên menu: chưa đăng nhập thì là trang đăng nhập, đăng nhập rồi thì là bảng quản lý theo quyền.
 export function render(el, ctx) {
-  const { session } = ctx;
-  if (!session.user) return login.render(el, ctx);
+  if (!session.ready) { el.innerHTML = '<div class="container"><p class="muted">Đang kết nối…</p></div>'; return null; }
+  if (!isStaff()) return login.render(el, ctx);
 
-  const role = session.role;
-  const isAdmin = role === 'admin';
-  const isReferee = role === 'referee';
+  let regs = [];
+  let checkins = {};
+  let sponsors = [];
+  let settings = null;
 
-  if (role === 'pending') {
-    el.innerHTML = `<h1>Quản trị</h1><div class="card stack">
-      <p>Xin chào <b>${esc(session.user.name)}</b>. Tài khoản đang <b>chờ ban tổ chức duyệt</b>. Sau khi được duyệt, tải lại trang.</p>
-      <div class="btn-row"><button class="btn btn-ghost" data-action="sign-out">Đăng xuất</button></div></div>`;
-    return null;
+  function draw() {
+    const { rows, total } = computeStats(regs, checkins);
+    const newSponsors = sponsors.filter((s) => s.status === 'received').length;
+    const pendingRegs = regs.filter((r) => r.status === 'received').length;
+    const mailErrors = regs.filter((r) => ['error', 'partial'].includes(r.mail?.status)).length;
+    el.innerHTML = `
+      <div class="container stack">
+        <div class="row-between"><h1>BTC ${esc(settings?.name || '')}</h1>
+          <a class="btn btn-small" href="#/checkin">${icon('scan')} Check-in</a></div>
+        <div class="stats">
+          <div class="stat stat-red"><b>${total.teams}</b><span>Hồ sơ (đội)</span></div>
+          <div class="stat"><b>${total.players}</b><span>VĐV đăng ký</span></div>
+          <div class="stat"><b>${total.confirmed}</b><span>VĐV đã xác nhận</span></div>
+          <div class="stat"><b>${total.checkedIn}</b><span>VĐV đã check-in</span></div>
+        </div>
+        <section class="card">
+          <table class="cat-table">
+            <thead><tr><th>Hạng mục</th><th>Đội</th><th>VĐV</th><th>Xác nhận</th><th>Check-in</th></tr></thead>
+            <tbody>${CATEGORY_IDS.map((id) => `<tr><td><b>${esc(categoryName(id))}</b></td>
+              <td>${rows[id].teams}</td><td>${rows[id].players}</td><td>${rows[id].confirmed}</td><td>${rows[id].checkedIn}</td></tr>`).join('')}</tbody>
+          </table>
+        </section>
+        ${isAdmin() && (pendingRegs || newSponsors || mailErrors) ? `<div class="info">
+          ${pendingRegs ? `<div>• ${pendingRegs} hồ sơ chờ xác nhận tham gia. <a href="#/vdv?status=received">Duyệt ngay</a></div>` : ''}
+          ${newSponsors ? `<div>• ${newSponsors} hồ sơ tài trợ mới chưa liên hệ. <a href="#/nha-tai-tro?status=received">Xem</a></div>` : ''}
+          ${mailErrors ? `<div>• ${mailErrors} hồ sơ gửi thư lỗi. <a href="#/vdv?mail=error">Gửi lại</a></div>` : ''}
+        </div>` : ''}
+        <div class="hub-grid">
+          <a class="hub-link" href="#/checkin">${icon('scan')}Check-in tại sân<small>Quét QR hoặc tra cứu mã, tên, SĐT</small></a>
+          <a class="hub-link" href="#/vdv">${icon('user')}Vận động viên<small>${isAdmin() ? 'Duyệt, sửa, poster, gửi lại thư, xuất file' : 'Tra cứu danh sách'}</small></a>
+          ${isAdmin() ? `
+          <a class="hub-link" href="#/nha-tai-tro">${icon('gift')}Nhà tài trợ<small>${sponsors.length} hồ sơ</small></a>
+          <a class="hub-link" href="#/cai-dat">${icon('edit')}Cài đặt giải<small>Tên giải, gói tài trợ, logo, poster, email</small></a>
+          <a class="hub-link" href="#/tai-khoan">${icon('shield')}Tài khoản<small>Quản trị viên, nhân sự check-in</small></a>
+          ${session.demo ? `<a class="hub-link" href="#/hop-thu">${icon('mail')}Hộp thư demo<small>Xem email đã giả lập gửi</small></a>` : ''}` : ''}
+        </div>
+      </div>`;
   }
 
-  el.innerHTML = `
-    <div class="stack">
-      <h1>Quản trị</h1>
-      <section class="card stack">
-        <h2>Tài khoản</h2>
-        <p>Xin chào <b>${esc(session.user.name)}</b> · ${esc(ROLE_LABEL[role] || role)}</p>
-        <div class="btn-row"><button class="btn btn-ghost" data-action="sign-out">Đăng xuất</button></div>
-        ${session.user.username ? `
-        <details class="add-box"><summary>Đổi mật khẩu</summary>
-          <form class="login-form" id="change-pw" autocomplete="off">
-            <label class="field"><span class="field-label">Mật khẩu hiện tại</span><input name="current" type="password" autocomplete="current-password" required></label>
-            <label class="field"><span class="field-label">Mật khẩu mới</span><input name="next" type="password" autocomplete="new-password" required></label>
-            <p class="note" id="pw-msg" hidden></p>
-            <button class="btn" type="submit">Đổi mật khẩu</button>
-          </form></details>` : ''}
-      </section>
-      ${isAdmin ? `<section class="card"><h2>Ban tổ chức</h2>${list(ADMIN_LINKS)}</section>` : ''}
-      <section class="card"><h2>Trợ giúp</h2>${list([['huong-dan.html', 'Hướng dẫn sử dụng (có hình, từng bước)']])}</section>
-      ${isAdmin || isReferee ? `<section class="card"><h2>Trọng tài</h2>${list(REFEREE_LINKS)}</section>` : ''}
-      ${isAdmin ? `<section class="card stack">
-        <h2>Giải thử</h2>
-        <p class="muted">Một bộ dữ liệu riêng để tập dượt: nạp người chơi mẫu, xếp lịch, bấm điểm thử mà không ảnh hưởng giải thật. Chỉ trình duyệt này chuyển sang giải thử.</p>
-        ${isTestEvent()
-          ? `<div class="btn-row"><button class="btn" data-event="main">Về giải thật</button>
-             <button class="btn btn-danger" data-event="wipe">Xóa toàn bộ dữ liệu giải thử</button></div>`
-          : '<button class="btn btn-ghost" data-event="test">Chuyển sang giải thử</button>'}
-      </section>` : ''}
-    </div>`;
-
-  el.addEventListener('submit', async (e) => {
-    const f = e.target;
-    if (f.id !== 'change-pw') return;
-    e.preventDefault();
-    const box = el.querySelector('#pw-msg');
-    const show = (text) => { box.textContent = text; box.hidden = false; };
-    const weak = validatePassword(f.elements.next.value, session.user.username);
-    if (weak) return show(weak);
-    const msg = await changeMyPassword(f.elements.current.value, f.elements.next.value);
-    show(msg || 'Đã đổi mật khẩu.');
-    if (!msg) f.reset();
-  });
-
-  el.addEventListener('click', async (e) => {
-    const act = e.target.closest('[data-event]')?.dataset.event;
-    if (act === 'test') switchEvent(TEST_EVENT_ID);
-    if (act === 'main') switchEvent(MAIN_EVENT_ID);
-    if (act === 'wipe' && isTestEvent() && confirm('Xóa toàn bộ người chơi, cặp, trận, phiếu của GIẢI THỬ?')) {
-      const btn = e.target.closest('button');
-      btn.disabled = true;
-      btn.textContent = 'Đang xóa…';
-      await save(() => wipeTestEvent(firestore()));
-      btn.textContent = 'Đã xóa';
-    }
-  });
-  return null;
-}
-
-// Xóa sạch giải thử (kể cả nhật ký từng pha). Chỉ chạy khi đang ở giải thử.
-async function wipeTestEvent(fs) {
-  if (!isTestEvent()) return;
-  const refs = [];
-  for (const name of ['players', 'teams', 'votes']) {
-    (await fs.getDocs(sub(fs, name))).docs.forEach((d) => refs.push(d.ref));
-  }
-  for (const m of (await fs.getDocs(sub(fs, 'matches'))).docs) {
-    (await fs.getDocs(fs.collection(fs.db, m.ref.path, 'rallies'))).docs.forEach((d) => refs.push(d.ref));
-    refs.push(m.ref);
-  }
-  refs.push(eventDoc(fs));
-  for (let i = 0; i < refs.length; i += 400) {
-    const batch = fs.writeBatch(fs.db);
-    refs.slice(i, i + 400).forEach((r) => batch.delete(r));
-    await batch.commit();
-  }
+  const stops = [
+    watchSettings((s) => { settings = s; draw(); }),
+    watchRegistrations((r) => { regs = r; draw(); }),
+    watchCheckins((c) => { checkins = c; draw(); }),
+  ];
+  if (isAdmin()) stops.push(watchSponsors((s) => { sponsors = s; draw(); }));
+  draw();
+  return () => stops.forEach((s) => s());
 }

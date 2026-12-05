@@ -1,134 +1,128 @@
-import { session, onSession, initFirebase, signIn, signOutUser, ROLE_LABEL, firestore } from './firebase.js';
-import { startAutoAdvance } from './auto-advance.js';
-import { isTestEvent, switchEvent, MAIN_EVENT_ID } from './data.js';
-import { esc, icon } from './dom.js';
-import * as home from './views/home.js';
-import * as more from './views/more.js';
-import * as rolesAdmin from './views/roles-admin.js';
-import * as adminSettings from './views/admin-settings.js';
-import * as adminPlayers from './views/admin-players.js';
-import * as adminSchedule from './views/admin-schedule.js';
-import * as schedule from './views/schedule.js';
-import * as referee from './views/referee.js';
-import * as matchScore from './views/match-score.js';
-import * as matchView from './views/match-view.js';
-import * as standings from './views/standings.js';
-import * as tv from './views/tv.js';
-import * as rules from './views/rules.js';
-import * as qr from './views/qr.js';
-import * as courtLive from './views/court-live.js';
-import * as vote from './views/vote.js';
-import * as exporter from './views/export.js';
-import * as audit from './views/audit.js';
+import { session, onSession, initFirebase, signIn, signOutUser, ROLE_LABEL, isStaff } from './firebase.js';
+import { watchSettings, getAsset } from './store.js';
+import { esc, icon, safeImg } from './dom.js';
+import * as landing from './views/landing.js';
+import * as register from './views/register.js';
+import * as profile from './views/profile.js';
+import * as myProfiles from './views/my-profiles.js';
+import * as sponsor from './views/sponsor.js';
+import * as sponsorDone from './views/sponsor-done.js';
+import * as login from './views/login.js';
 import * as adminHub from './views/admin-hub.js';
-
-// Năm mục của thanh menu chính.
-const TABS = [
-  { path: '/', label: 'Trực tiếp', icon: 'live' },
-  { path: '/lich', label: 'Lịch', icon: 'calendar' },
-  { path: '/xep-hang', label: 'Xếp hạng', icon: 'trophy' },
-  { path: '/them', label: 'Thêm', icon: 'more' },
-  { path: '/quan-tri', label: 'Quản trị', icon: 'shield' },
-];
+import * as adminPlayers from './views/admin-players.js';
+import * as adminSponsors from './views/admin-sponsors.js';
+import * as adminSettings from './views/admin-settings.js';
+import * as adminAccounts from './views/admin-accounts.js';
+import * as checkin from './views/checkin.js';
+import * as outbox from './views/outbox.js';
 
 const ROUTES = {
-  '/': { view: home, tab: '/' },
-  '/lich': { view: schedule, tab: '/lich' },
-  '/xep-lich': { view: adminSchedule, tab: '/quan-tri' },
-  '/xep-hang': { view: standings, tab: '/xep-hang' },
-  '/them': { view: more, tab: '/them' },
+  '/': { view: landing, tab: '/' },
+  '/dang-ky': { view: register, tab: '/dang-ky', param: true },
+  '/ho-so': { view: myProfiles, tab: '/ho-so', param: true, paramView: profile },
+  '/tai-tro': { view: sponsor, tab: '/tai-tro' },
+  '/tai-tro-xong': { view: sponsorDone, tab: '/tai-tro', param: true },
+  '/dang-nhap': { view: login, tab: '/quan-tri' },
   '/quan-tri': { view: adminHub, tab: '/quan-tri' },
-  '/dang-nhap': { view: adminHub, tab: '/quan-tri' },
-  '/phan-quyen': { view: rolesAdmin, tab: '/quan-tri' },
-  '/cai-dat': { view: adminSettings, tab: '/quan-tri' },
-  '/nguoi-choi': { view: adminPlayers, tab: '/quan-tri' },
-  '/san-cua-toi': { view: referee, tab: '/quan-tri' },
-  '/bam-diem': { view: matchScore, tab: '/quan-tri', param: true },
-  '/tran': { view: matchView, tab: '/', param: true },
-  '/tv': { view: tv, tab: '/them' },
-  '/luat': { view: rules, tab: '/them' },
-  '/qr': { view: qr, tab: '/them' },
-  '/san': { view: courtLive, tab: '/', param: true },
-  '/binh-chon': { view: vote, tab: '/them' },
-  '/xuat': { view: exporter, tab: '/them' },
-  '/nhat-ky': { view: audit, tab: '/quan-tri', param: true },
+  '/vdv': { view: adminPlayers, tab: '/quan-tri', staff: true },
+  '/nha-tai-tro': { view: adminSponsors, tab: '/quan-tri', staff: true },
+  '/cai-dat': { view: adminSettings, tab: '/quan-tri', staff: true },
+  '/tai-khoan': { view: adminAccounts, tab: '/quan-tri', staff: true },
+  '/checkin': { view: checkin, tab: '/checkin', param: true, staff: true },
+  '/hop-thu': { view: outbox, tab: '/quan-tri', staff: true },
 };
 
 const viewEl = document.getElementById('view');
 let cleanup = null;
+let settings = null;
 
-// Đường dẫn "#/tran/abc" khớp trang "/tran" với tham số id = "abc".
-// Phần sau dấu "?" là tham số, ví dụ "#/tv?xoay=0".
 function currentRoute() {
   const [rawPath, qs = ''] = (location.hash.replace(/^#/, '') || '/').split('?');
   const path = rawPath || '/';
   const query = Object.fromEntries(new URLSearchParams(qs));
-  if (ROUTES[path]) return { route: ROUTES[path], params: {}, query };
+  if (ROUTES[path]) return { path, route: ROUTES[path], params: {}, query };
   const [, base, id] = path.match(/^(\/[^/]+)\/(.+)$/) || [];
-  if (base && ROUTES[base]?.param) return { route: ROUTES[base], params: { id: decodeURIComponent(id) }, query };
-  return { route: ROUTES['/'], params: {}, query };
+  if (base && ROUTES[base]?.param) {
+    const r = ROUTES[base];
+    return { path: base, route: { ...r, view: r.paramView || r.view }, params: { id: decodeURIComponent(id) }, query };
+  }
+  return { path: '/', route: ROUTES['/'], params: {}, query };
+}
+
+function tabs() {
+  const list = [
+    { path: '/', label: 'Trang chủ', icon: 'home' },
+    { path: '/dang-ky', label: 'Đăng ký', icon: 'form' },
+    isStaff() ? { path: '/checkin', label: 'Check-in', icon: 'scan' } : { path: '/ho-so', label: 'Hồ sơ', icon: 'user' },
+    { path: '/tai-tro', label: 'Tài trợ', icon: 'gift' },
+    { path: '/quan-tri', label: 'BTC', icon: 'shield' },
+  ];
+  return list;
 }
 
 function renderNav() {
   const active = currentRoute().route.tab;
-  const html = TABS.map((t) => `
+  const html = tabs().map((t) => `
     <a class="tab" href="#${t.path}" ${t.path === active ? 'aria-current="page"' : ''}>
       ${icon(t.icon)}<span>${t.label}</span>
     </a>`).join('');
   document.getElementById('tabbar').innerHTML = html;
-  document.getElementById('nav').innerHTML = html;
+  document.getElementById('topnav').innerHTML = html;
 }
 
 function accountHtml() {
-  if (!session.configured) return '<span class="pill">Chế độ xem thử</span>';
-  if (!session.ready) return '';
-  if (!session.user) return '<a class="btn btn-ghost btn-small" href="#/quan-tri">Đăng nhập</a>';
-  const u = session.user;
-  return `
-    <div class="account">
-      ${u.photo ? `<img src="${esc(u.photo)}" alt="" referrerpolicy="no-referrer">` : ''}
-      <div class="who"><b>${esc(u.name)}</b>${esc(ROLE_LABEL[session.role] || session.role)}</div>
-      <button class="btn btn-ghost btn-small" data-action="sign-out">Thoát</button>
-    </div>`;
+  if (!session.ready || !session.user) return '';
+  return `<div class="account"><span class="who"><b>${esc(session.user.name)}</b><small>${esc(ROLE_LABEL[session.role] || session.role)}</small></span>
+    <button class="icon-btn" data-action="sign-out" title="Đăng xuất" aria-label="Đăng xuất">${icon('logout')}</button></div>`;
 }
 
 function renderChrome() {
-  const html = accountHtml();
-  document.getElementById('topbar-account').innerHTML = html;
-  document.getElementById('sidebar-account').innerHTML = html;
-
+  document.getElementById('topbar-account').innerHTML = accountHtml();
   const banner = document.getElementById('banner');
   if (session.error) {
     banner.textContent = session.error;
     banner.hidden = false;
-  } else if (!session.configured) {
-    banner.innerHTML = '<b>Đang xem thử trên máy.</b> Website chưa nối với Firebase nên chưa đăng nhập hay lưu dữ liệu được. Làm theo hướng dẫn tạo Firebase rồi dán cấu hình vào <code>js/firebase-config.js</code>.';
-    banner.hidden = false;
-  } else if (isTestEvent()) {
-    banner.innerHTML = '<b>Đang ở GIẢI THỬ.</b> Mọi thao tác ở đây không ảnh hưởng giải thật. <button class="btn btn-small" data-action="main-event">Về giải thật</button>';
+  } else if (session.demo) {
+    banner.innerHTML = '<b>Chế độ demo.</b> Dữ liệu chỉ lưu trên trình duyệt này, email được giả lập. <a href="?demo=0#/">Thoát demo</a>';
     banner.hidden = false;
   } else {
     banner.hidden = true;
   }
+  if (settings) {
+    document.getElementById('brand-name').textContent = settings.name;
+    document.title = `${settings.name} – Giải Pickleball`;
+  }
+}
+
+async function renderLogo() {
+  const logo = safeImg(await getAsset('logo').catch(() => ''));
+  const el = document.getElementById('brand-logo');
+  el.innerHTML = logo ? `<img src="${logo}" alt="">` : '<span class="ball"></span>';
 }
 
 function renderView() {
   if (cleanup) cleanup();
   cleanup = null;
   const { route, params, query } = currentRoute();
-  // Mỗi lần mở trang dùng một khung mới: các bộ bắt sự kiện của trang cũ mất theo khung cũ,
-  // nên không bị chạy chồng khi người dùng đi qua lại giữa các trang.
   const host = document.createElement('div');
+  host.className = 'page';
   viewEl.replaceChildren(host);
-  cleanup = route.view.render(host, { session, props: route.props, params, query }) || null;
+  if (route.staff && session.ready && !isStaff()) {
+    host.innerHTML = `<div class="container narrow"><div class="card stack"><h1>Cần đăng nhập</h1>
+      <p class="muted">Trang này dành cho BTC và nhân sự check-in.</p>
+      <a class="btn" href="#/dang-nhap">Đăng nhập</a></div></div>`;
+  } else if (route.staff && !session.ready) {
+    host.innerHTML = '<div class="container"><p class="muted">Đang kết nối…</p></div>';
+  } else {
+    cleanup = route.view.render(host, { session, params, query }) || null;
+  }
   renderNav();
 }
 
 document.addEventListener('click', (e) => {
   const action = e.target.closest('[data-action]')?.dataset.action;
   if (action === 'sign-in') signIn();
-  if (action === 'sign-out') signOutUser();
-  if (action === 'main-event') switchEvent(MAIN_EVENT_ID);
+  if (action === 'sign-out') signOutUser().then(() => { location.hash = '#/'; });
 });
 
 window.addEventListener('hashchange', () => {
@@ -137,15 +131,22 @@ window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);
 });
 
-// Ban tổ chức đang mở trang nào thì máy đó lo tự điền nhánh đấu.
-let stopAutoAdvance = null;
+let lastRole = null;
 onSession(() => {
-  if (session.role === 'admin' && !stopAutoAdvance && firestore()) stopAutoAdvance = startAutoAdvance(firestore());
-  if (session.role !== 'admin' && stopAutoAdvance) { stopAutoAdvance(); stopAutoAdvance = null; }
   renderChrome();
-  renderView();
+  // Chỉ dựng lại trang khi quyền thay đổi, để không mất dữ liệu đang nhập.
+  if (session.role !== lastRole) {
+    lastRole = session.role;
+    renderView();
+  }
+});
+
+watchSettings((s) => {
+  settings = s;
+  renderChrome();
 });
 
 renderChrome();
 renderView();
-initFirebase();
+initFirebase().then(renderLogo);
+window.addEventListener('vbn-logo-changed', renderLogo);

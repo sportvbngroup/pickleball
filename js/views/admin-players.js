@@ -1,327 +1,274 @@
-import { esc } from '../dom.js';
-import { requireAdmin, sub, subDoc, watchList, save, CLASSES, CROSS_CLASS } from '../data.js';
-import { parsePlayerLines, autoPair, teamName, teamLevel, countSummary } from '../core/pairing.js';
-import { SAMPLE_PLAYERS } from '../sample-data.js';
+import { esc, icon, toast, openModal, fmtTime, downloadBlob, safeImg } from '../dom.js';
+import { isAdmin } from '../firebase.js';
+import {
+  watchRegistrations, watchCheckins, watchSettings, updateRegistration, deleteRegistration,
+  requestMail, getPhoto, savePhoto, getAsset, checkIn, undoCheckIn,
+} from '../store.js';
+import { CATEGORY_IDS, categoryName, REG_STATUS, MAIL_STATUS } from '../core/settings.js';
+import { filterRegs, filterPlayers, flattenPlayers, byCode } from '../core/stats.js';
+import { validatePlayers, posterReady } from '../core/registration.js';
+import { playerRows, teamRows, toCsv, xlsxBlob, stamp } from '../core/export.js';
+import { renderPoster, posterBlob, posterFilename } from '../core/poster.js';
+import { siteUrl } from '../lib-loader.js';
+import { openCropper } from './cropper.js';
 
-const genderLabel = (g) => ({ M: 'Nam', F: 'Nữ' }[g] || 'Chưa rõ giới tính');
+const PAGE = 60;
 
-export function render(el, { session }) {
-  el.innerHTML = '<h1>Người chơi và cặp</h1>';
-  const fs = requireAdmin(el, session);
-  if (!fs) return null;
+export function render(el, { query }) {
+  let regs = [];
+  let checkins = {};
+  let settings = null;
+  const f = { mode: 'team', q: '', cat: query.cat || '', status: query.status || '', checkin: '', mail: query.mail || '' };
+  let limit = PAGE;
 
-  let players = [];
-  let teams = [];
-  let cls = CLASSES[0];
-  let search = '';
-  const selected = new Set();
-
-  el.insertAdjacentHTML('beforeend', `
-    <div class="stack">
-      <section class="card" id="summary"></section>
-      <section class="card" id="sample"></section>
-      <div class="segmented" role="tablist">
-        ${CLASSES.map((c) => `<button role="tab" data-tab="${esc(c)}">${esc(c)}</button>`).join('')}
-      </div>
-      <section class="card">
-        <details class="add-box">
-          <summary>Thêm người chơi vào <b data-cls-label></b></summary>
-          <p class="muted">Dán danh sách, mỗi dòng một người: <code>Tên, Nam/Nữ, trình độ 1–5</code>. Trình độ: 1 là mới chơi, 5 là chơi giỏi. Chỉ có tên cũng được: giới tính để "chưa rõ", trình độ là 3, sửa sau bằng cách bấm vào tên.</p>
-          <textarea rows="6" id="paste" placeholder="Nguyễn Văn An, Nam, 3&#10;Trần Thị Bình, Nữ, 2"></textarea>
-          <p class="note" id="paste-errors" hidden></p>
-          <button class="btn" id="add-btn">Thêm vào danh sách</button>
-        </details>
-      </section>
-      <section class="card">
-        <div class="row-between">
-          <h2>Người chơi</h2>
-          <input type="search" id="search" placeholder="Tìm tên" aria-label="Tìm tên người chơi">
-        </div>
-        <ul class="list" id="player-list"></ul>
-      </section>
-      <section class="card">
-        <h2>Ghép cặp</h2>
-        <label class="check"><input type="checkbox" id="prefer-mixed"><span>Ưu tiên đôi nam nữ</span></label>
-        <div class="btn-row">
-          <button class="btn" id="auto-pair">Tự ghép những người chưa có cặp</button>
-          <button class="btn btn-ghost" id="manual-pair" disabled>Ghép 2 người đã chọn</button>
-        </div>
-        <p class="muted small">Muốn ghép tay: tick ô vuông cạnh 2 người chưa có cặp trong danh sách ở trên.</p>
-        <ul class="list" id="team-list"></ul>
-      </section>
-      <section class="card" id="cross"></section>
-    </div>
-    <dialog id="edit-dialog">
-      <form method="dialog" class="stack" id="edit-form">
-        <h2>Sửa người chơi</h2>
-        <label class="field"><span class="field-label">Tên</span><input name="name" required></label>
-        <label class="field"><span class="field-label">Giới tính</span>
-          <select name="gender"><option value="">Chưa rõ</option><option value="M">Nam</option><option value="F">Nữ</option></select></label>
-        <label class="field"><span class="field-label">Trình độ (1–5)</span><input name="level" type="number" min="1" max="5" inputmode="numeric"></label>
-        <label class="field"><span class="field-label">Lớp</span>
-          <select name="cls">${CLASSES.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
-        <div class="btn-row">
-          <button class="btn" value="save">Lưu</button>
-          <button class="btn btn-ghost" value="cancel" formnovalidate>Hủy</button>
-          <button class="btn btn-danger" value="delete" formnovalidate>Xóa người này</button>
-        </div>
-      </form>
-    </dialog>`);
-
-  const $ = (sel) => el.querySelector(sel);
-  const dialog = $('#edit-dialog');
-  let editingId = null;
-
-  const teamOf = (playerId) => teams.find((t) => t.players.includes(playerId));
-  const byId = (id) => players.find((p) => p.id === id);
-  const checkInStarted = () => players.some((p) => p.checkedIn);
-
-  // Xóa người chơi kéo theo xóa cặp của họ.
-  function deletePlayers(batch, ids) {
-    const idSet = new Set(ids);
-    ids.forEach((id) => batch.delete(subDoc(fs, 'players', id)));
-    teams.filter((t) => t.players.some((p) => idSet.has(p)))
-      .forEach((t) => batch.delete(subDoc(fs, 'teams', t.id)));
+  function currentLists() {
+    let teams = filterRegs(regs, checkins, f).sort(byCode);
+    if (f.mail === 'error') teams = teams.filter((r) => ['error', 'partial', 'pending'].includes(r.mail?.status || 'pending'));
+    const players = filterPlayers(flattenPlayers(regs), checkins, f).sort(byCode);
+    return { teams, players: f.mail === 'error' ? players.filter((p) => teams.includes(p.reg)) : players };
   }
 
-  function addTeam(batch, a, b, teamCls) {
-    batch.set(fs.doc(sub(fs, 'teams')), {
-      cls: teamCls,
-      players: [a.id, b.id],
-      name: teamName(a, b),
-      sample: Boolean(a.sample || b.sample),
-      createdAt: fs.serverTimestamp(),
+  const statusPill = (r) => `<span class="pill ${r.status === 'confirmed' ? 'pill-ok' : 'pill-warn'}">${esc(REG_STATUS[r.status] || r.status)}</span>`;
+  const mailPill = (r) => {
+    const s = r.mail?.status || 'pending';
+    return `<span class="pill ${s === 'sent' ? '' : s === 'pending' ? 'pill-warn' : 'pill-red'}" title="${esc(r.mail?.error || '')}">${icon('mail')} ${esc(MAIL_STATUS[s] || s)}</span>`;
+  };
+  const ciPill = (code) => (checkins[code]
+    ? `<span class="pill pill-ok">${icon('check')} ${esc(fmtTime(checkins[code].at))}</span>`
+    : '<span class="pill">Chưa check-in</span>');
+
+  function teamItem(r) {
+    return `
+      <article class="item" data-reg="${esc(r.id)}">
+        <div class="item-head">
+          <div>
+            <div class="item-title">${r.players.map((p) => esc(p.name)).join(' & ')}</div>
+            <div class="small muted">${r.players.map((p) => `<span class="code-tag">${esc(p.code)}</span> ${esc(p.phone)}`).join(' · ')}</div>
+          </div>
+          <span class="pill pill-red">${esc(categoryName(r.category))}</span>
+        </div>
+        <div class="item-meta">${statusPill(r)} ${mailPill(r)}
+          ${r.players.map((p) => `<span class="pill ${checkins[p.code] ? 'pill-ok' : ''}">${esc(p.code)}: ${checkins[p.code] ? `check-in ${esc(fmtTime(checkins[p.code].at, false))}` : 'chưa check-in'}</span>`).join('')}
+          ${posterReady(r) ? '<span class="pill">Poster sẵn sàng</span>' : '<span class="pill pill-warn">Thiếu ảnh</span>'}
+          <span class="pill">Đăng ký ${esc(fmtTime(r.createdAt))}</span>
+        </div>
+        ${isAdmin() ? `<div class="item-actions">
+          ${r.status === 'confirmed'
+            ? '<button class="btn btn-small btn-ghost" data-act="unconfirm">Bỏ xác nhận</button>'
+            : `<button class="btn btn-small btn-ok" data-act="confirm">${icon('check')} Xác nhận tham gia</button>`}
+          <button class="btn btn-small btn-ghost" data-act="edit">${icon('edit')} Sửa</button>
+          <button class="btn btn-small btn-ghost" data-act="poster">${icon('image')} Poster</button>
+          <button class="btn btn-small btn-ghost" data-act="resend">${icon('mail')} Gửi lại</button>
+          <a class="btn btn-small btn-ghost" href="${esc(siteUrl(`#/ho-so/${r.id}`))}" target="_blank" rel="noopener">Hồ sơ</a>
+        </div>` : ''}
+      </article>`;
+  }
+
+  function playerItem(p) {
+    return `
+      <article class="item" data-reg="${esc(p.reg.id)}" data-code="${esc(p.code)}">
+        <div class="item-head">
+          <div>
+            <div class="item-title">${esc(p.name)} <span class="code-tag">${esc(p.code)}</span></div>
+            <div class="small muted">${esc(p.phone)} · ${esc(p.email)}${p.partner ? ` · Đồng đội: ${esc(p.partner.name)} (${esc(p.partner.code)})` : ''}</div>
+          </div>
+          <span class="pill pill-red">${esc(categoryName(p.reg.category))}</span>
+        </div>
+        <div class="item-meta">${statusPill(p.reg)} ${ciPill(p.code)}${checkins[p.code]?.byName ? `<span class="pill">bởi ${esc(checkins[p.code].byName)}</span>` : ''}</div>
+        <div class="item-actions">
+          ${checkins[p.code]
+            ? (isAdmin() ? '<button class="btn btn-small btn-ghost" data-act="undo-ci">Huỷ check-in</button>' : '')
+            : `<button class="btn btn-small btn-ok" data-act="ci">${icon('check')} Check-in</button>`}
+          ${isAdmin() ? `<button class="btn btn-small btn-ghost" data-act="edit">${icon('edit')} Sửa hồ sơ</button>` : ''}
+        </div>
+      </article>`;
+  }
+
+  function draw() {
+    const { teams, players } = currentLists();
+    const list = f.mode === 'team' ? teams : players;
+    const focus = document.activeElement?.name;
+    el.innerHTML = `
+      <div class="container stack">
+        <div class="row-between">
+          <h1>Vận động viên</h1>
+          ${isAdmin() ? `<div class="row gap">
+            <button class="btn btn-small btn-navy" data-act="xlsx">${icon('download')} Excel</button>
+            <button class="btn btn-small btn-ghost" data-act="csv">${icon('download')} CSV</button></div>` : ''}
+        </div>
+        <div class="row-between">
+          <div class="seg" role="group" aria-label="Kiểu xem">
+            <button data-mode="team" aria-pressed="${f.mode === 'team'}">Theo đội (${teams.length})</button>
+            <button data-mode="player" aria-pressed="${f.mode === 'player'}">Từng VĐV (${players.length})</button>
+          </div>
+          ${f.mail ? '<span class="pill pill-red">Đang lọc: thư chưa gửi được <button class="icon-btn" data-act="clear-mail" style="width:24px;height:24px">×</button></span>' : ''}
+        </div>
+        <div class="toolbar">
+          <input type="search" name="q" placeholder="Tìm tên, số điện thoại, mã VĐV" value="${esc(f.q)}" aria-label="Tìm kiếm">
+          <select name="cat" aria-label="Hạng mục"><option value="">Mọi hạng mục</option>
+            ${CATEGORY_IDS.map((id) => `<option value="${id}" ${f.cat === id ? 'selected' : ''}>${esc(categoryName(id))}</option>`).join('')}</select>
+          <select name="status" aria-label="Trạng thái đăng ký"><option value="">Mọi trạng thái</option>
+            ${Object.entries(REG_STATUS).map(([k, v]) => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+          <select name="checkin" aria-label="Check-in"><option value="">Check-in: tất cả</option>
+            <option value="yes" ${f.checkin === 'yes' ? 'selected' : ''}>Đã check-in</option>
+            <option value="no" ${f.checkin === 'no' ? 'selected' : ''}>Chưa check-in</option></select>
+        </div>
+        ${isAdmin() ? '<p class="muted small" style="margin:0">Xuất Excel/CSV theo bộ lọc đang chọn.</p>' : ''}
+        <div class="list">
+          ${list.length ? list.slice(0, limit).map(f.mode === 'team' ? teamItem : playerItem).join('') : '<p class="muted">Chưa có hồ sơ phù hợp.</p>'}
+        </div>
+        ${list.length > limit ? `<button class="btn btn-ghost" data-act="more">Hiện thêm (${list.length - limit})</button>` : ''}
+      </div>`;
+    if (focus === 'q') {
+      const inp = el.querySelector('[name=q]');
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+    }
+  }
+
+  const regById = (id) => regs.find((r) => r.id === id);
+
+  async function posterModal(reg) {
+    const { el: body } = openModal(`Poster ${reg.playerCodes.join(' – ')}`, `
+      <canvas class="poster-preview" width="1080" height="1350"></canvas>
+      <div class="grid-2"><button class="btn" data-p="dl">${icon('download')} Tải poster</button>
+      <button class="btn btn-ghost" data-p="redo">Tạo lại</button></div>
+      <p class="muted small" data-p-note></p>`);
+    const canvas = body.querySelector('canvas');
+    async function build() {
+      const photos = await Promise.all(reg.players.map((_, i) => getPhoto(reg.id, i)));
+      const [logo, background] = await Promise.all([getAsset('logo'), getAsset('posterBg')]);
+      await renderPoster(canvas, { settings, reg: regById(reg.id) || reg, photos, logo, background });
+      const missing = reg.players.filter((_, i) => !photos[i]).map((p) => p.name);
+      body.querySelector('[data-p-note]').textContent = missing.length ? `Thiếu ảnh: ${missing.join(', ')}. Vào “Sửa” để tải ảnh cho VĐV.` : '';
+    }
+    body.addEventListener('click', async (e) => {
+      const p = e.target.closest('[data-p]')?.dataset.p;
+      if (p === 'dl') downloadBlob(await posterBlob(canvas), posterFilename(settings, reg));
+      if (p === 'redo') { await build(); toast('Đã tạo lại poster.'); }
+    });
+    build();
+  }
+
+  function editModal(reg) {
+    const photos = reg.players.map(() => null);
+    const { el: body, close } = openModal(`Sửa hồ sơ ${reg.playerCodes.join(' – ')}`, `
+      <form class="stack" data-edit>
+        <p class="muted small">Hạng mục: <b>${esc(categoryName(reg.category))}</b>. Mã VĐV giữ nguyên khi sửa.</p>
+        ${reg.players.map((p, i) => `
+          <fieldset class="pkg-edit" data-i="${i}">
+            <legend class="field-label">${esc(p.code)}</legend>
+            <label class="field"><span class="field-label">Họ tên hiển thị</span><input name="name" value="${esc(p.name)}" maxlength="40"></label>
+            <label class="field"><span class="field-label">Số điện thoại</span><input name="phone" type="tel" value="${esc(p.phone)}"></label>
+            <label class="field"><span class="field-label">Email</span><input name="email" type="email" value="${esc(p.email)}"></label>
+            <div class="photo-pick"><div class="photo-thumb" data-thumb="${i}">${icon('user')}</div>
+              <label class="btn btn-small btn-ghost">${icon('camera')} Thay ảnh<input type="file" accept="image/*" data-photo="${i}" hidden></label></div>
+          </fieldset>`).join('')}
+        <label class="field"><span class="field-label">Trạng thái</span>
+          <select name="status">${Object.entries(REG_STATUS).map(([k, v]) => `<option value="${k}" ${reg.status === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+        <p class="note" data-err hidden></p>
+        <button class="btn btn-block" type="submit">Lưu thay đổi</button>
+        <button class="btn btn-block btn-ghost" type="button" data-del style="color:var(--red)">Xoá hồ sơ</button>
+      </form>`);
+    reg.players.forEach((_, i) => getPhoto(reg.id, i).then((d) => {
+      const src = safeImg(d);
+      if (src) body.querySelector(`[data-thumb="${i}"]`).innerHTML = `<img src="${src}" alt="">`;
+    }));
+    body.addEventListener('change', async (e) => {
+      const i = e.target.dataset.photo;
+      if (i === undefined || !e.target.files?.[0]) return;
+      try {
+        const data = await openCropper(e.target.files[0], `Ảnh ${reg.players[i].name}`);
+        if (data) { photos[i] = data; body.querySelector(`[data-thumb="${i}"]`).innerHTML = `<img src="${data}" alt="">`; }
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    body.querySelector('[data-del]').addEventListener('click', async () => {
+      if (!window.confirm(`Xoá hồ sơ ${reg.playerCodes.join(', ')}? Mã đã cấp sẽ không dùng lại.`)) return;
+      try { await deleteRegistration(reg); close(); toast('Đã xoá hồ sơ.'); } catch (err) { toast(err.message, 'error'); }
+    });
+    body.querySelector('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const players = [...body.querySelectorAll('fieldset[data-i]')].map((fs) => ({
+        name: fs.querySelector('[name=name]').value, phone: fs.querySelector('[name=phone]').value, email: fs.querySelector('[name=email]').value,
+      }));
+      const errs = validatePlayers(players);
+      const errEl = body.querySelector('[data-err]');
+      if (errs.length) { errEl.textContent = errs.map((x) => `${reg.players[x.idx].code}: ${x.msg}`).join(' '); errEl.hidden = false; return; }
+      try {
+        for (let i = 0; i < photos.length; i++) if (photos[i]) await savePhoto(reg.id, i, photos[i]);
+        await updateRegistration(reg, { players, status: body.querySelector('[name=status]').value });
+        close();
+        toast('Đã lưu hồ sơ.');
+      } catch (err) {
+        console.error(err);
+        errEl.textContent = `Chưa lưu được: ${err.message}`;
+        errEl.hidden = false;
+      }
     });
   }
 
-  function addPlayers(list, sample) {
-    const batch = fs.writeBatch(fs.db);
-    list.forEach((p) => batch.set(fs.doc(sub(fs, 'players')), {
-      ...p, checkedIn: false, ...(sample ? { sample: true } : {}), createdAt: fs.serverTimestamp(),
-    }));
-    return save(() => batch.commit());
-  }
-
-  function drawSummary() {
-    const rows = countSummary(players, teams, CLASSES);
-    const cross = teams.filter((t) => t.cls === CROSS_CLASS).length;
-    $('#summary').innerHTML = `
-      <h2>Tổng quan</h2>
-      <div class="stat-grid">${rows.map((r) => `
-        <div class="stat ${r.cls === CLASSES[0] ? 'c110' : 'c111'}">
-          <b>${esc(r.cls)}</b>
-          <span>${r.total} người · ${r.male} nam · ${r.female} nữ${r.unknownGender ? ` · <em>${r.unknownGender} chưa rõ giới tính</em>` : ''}</span>
-          <span>${r.teams} cặp${r.unpaired ? ` · <em>${r.unpaired} chưa có cặp</em>` : ''}</span>
-          <span>Đã đến ${r.checkedIn}/${r.total}</span>
-        </div>`).join('')}
-      </div>
-      ${cross ? `<p class="muted small">${cross} cặp liên lớp (không tính điểm cho lớp).</p>` : ''}`;
-  }
-
-  function drawSample() {
-    const sampleCount = players.filter((p) => p.sample).length;
-    $('#sample').innerHTML = sampleCount
-      ? `<h2>Dữ liệu mẫu</h2>
-         <p class="muted">Đang có ${sampleCount} người chơi mẫu (gắn nhãn "mẫu"). Khi có danh sách thật, bấm nút dưới để xóa họ và các cặp của họ, rồi dán danh sách thật.</p>
-         <button class="btn btn-danger" id="clear-sample">Xóa dữ liệu mẫu</button>`
-      : `<h2>Dữ liệu mẫu</h2>
-         <p class="muted">Chưa có danh sách thật? Nạp 16 người chơi mẫu (8 mỗi lớp) để thử ghép cặp và xếp lịch. Xóa được bất cứ lúc nào.</p>
-         <button class="btn btn-ghost" id="load-sample">Nạp dữ liệu mẫu</button>`;
-  }
-
-  function drawPlayers() {
-    const q = search.trim().toLowerCase();
-    const list = players
-      .filter((p) => p.cls === cls && (!q || p.name.toLowerCase().includes(q)))
-      .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
-    $('#player-list').innerHTML = list.length ? list.map((p) => {
-      const team = teamOf(p.id);
-      return `
-      <li class="player-row">
-        ${team ? '<span class="pick-spacer"></span>' : `<input type="checkbox" class="pick" data-pick="${esc(p.id)}" ${selected.has(p.id) ? 'checked' : ''} aria-label="Chọn ${esc(p.name)} để ghép tay">`}
-        <button class="player-main" data-edit="${esc(p.id)}">
-          <b>${esc(p.name)}</b>
-          <span class="muted">${genderLabel(p.gender)} · trình độ ${p.level}${team ? ` · cặp ${esc(team.name)}` : ''}</span>
-          ${p.sample ? '<span class="pill">mẫu</span>' : ''}
-        </button>
-        <button class="checkin ${p.checkedIn ? 'on' : ''}" data-checkin="${esc(p.id)}" aria-pressed="${Boolean(p.checkedIn)}">
-          ${p.checkedIn ? 'Đã đến' : 'Chưa đến'}
-        </button>
-      </li>`;
-    }).join('') : `<p class="muted">${q ? 'Không tìm thấy.' : 'Lớp này chưa có ai. Dán danh sách ở trên hoặc nạp dữ liệu mẫu.'}</p>`;
-    $('#manual-pair').disabled = selected.size !== 2;
-  }
-
-  function teamRow(t) {
-    const members = t.players.map(byId).filter(Boolean);
-    const absent = checkInStarted() && members.some((m) => !m.checkedIn);
-    return `
-      <li class="list-item ${absent ? 'warn-row' : ''}">
-        <span><b>${esc(t.name)}</b>${t.sample ? ' <span class="pill">mẫu</span>' : ''}<br>
-          <span class="muted">${members.map((m) => esc(m.name)).join(' + ')} · tổng trình độ ${teamLevel(members)}</span>
-          ${absent ? '<br><span class="warn-text">Có người chưa đến: đổi người hoặc rút cặp</span>' : ''}
-        </span>
-        <span class="btn-row nowrap">
-          <button class="btn btn-ghost btn-small" data-rename="${esc(t.id)}">Đổi tên</button>
-          <button class="btn btn-ghost btn-small" data-unpair="${esc(t.id)}">Rút cặp</button>
-        </span>
-      </li>`;
-  }
-
-  function drawTeams() {
-    const list = teams.filter((t) => t.cls === cls);
-    $('#team-list').innerHTML = list.length ? list.map(teamRow).join('') : '<p class="muted">Chưa có cặp nào.</p>';
-  }
-
-  function drawCross() {
-    const paired = new Set(teams.flatMap((t) => t.players));
-    const lone = CLASSES.map((c) => players.filter((p) => p.cls === c && !paired.has(p.id)));
-    const crossTeams = teams.filter((t) => t.cls === CROSS_CLASS);
-    const canCross = lone.every((l) => l.length >= 1) && lone.some((l) => l.length === 1);
-    $('#cross').hidden = !canCross && !crossTeams.length;
-    $('#cross').innerHTML = `
-      <h2>Cặp liên lớp</h2>
-      ${canCross ? `<p class="muted">Mỗi lớp còn người chưa có cặp: ${lone.map((l, i) => `${esc(CLASSES[i])}: ${l.map((p) => esc(p.name)).join(', ')}`).join(' · ')}.
-        Ghép họ thành một cặp liên lớp để ai cũng được chơi; cặp này không tính điểm cho lớp.</p>
-        <button class="btn btn-ghost" id="pair-cross">Ghép cặp liên lớp</button>` : ''}
-      <ul class="list">${crossTeams.map(teamRow).join('')}</ul>`;
-  }
-
-  function drawAll() {
-    el.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === cls)));
-    el.querySelector('[data-cls-label]').textContent = cls;
-    drawSummary();
-    drawSample();
-    drawPlayers();
-    drawTeams();
-    drawCross();
+  async function doExport(kind) {
+    const { teams, players } = currentLists();
+    if (kind === 'csv') {
+      const rows = f.mode === 'team' ? teamRows(teams, checkins) : playerRows(players, checkins);
+      downloadBlob(new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' }), `VDV-${f.mode === 'team' ? 'doi' : 'vdv'}-${stamp()}.csv`);
+    } else {
+      try {
+        const blob = await xlsxBlob({ 'VĐV': playerRows(players, checkins), 'Đội': teamRows(teams, checkins) });
+        downloadBlob(blob, `VDV-${stamp()}.xlsx`);
+      } catch (err) { toast(err.message, 'error'); }
+    }
   }
 
   el.addEventListener('input', (e) => {
-    if (e.target.id === 'search') {
-      search = e.target.value;
-      drawPlayers();
-    }
+    if (e.target.name === 'q') { f.q = e.target.value; limit = PAGE; draw(); }
   });
-
   el.addEventListener('change', (e) => {
-    const id = e.target.dataset.pick;
-    if (!id) return;
-    if (e.target.checked) selected.add(id); else selected.delete(id);
-    if (selected.size > 2) {
-      selected.delete(id);
-      e.target.checked = false;
-    }
-    $('#manual-pair').disabled = selected.size !== 2;
+    if (['cat', 'status', 'checkin'].includes(e.target.name)) { f[e.target.name] = e.target.value; limit = PAGE; draw(); }
   });
-
   el.addEventListener('click', async (e) => {
-    const t = e.target.closest('button');
-    if (!t || t.closest('dialog')) return;
-
-    if (t.dataset.tab) {
-      cls = t.dataset.tab;
-      selected.clear();
-      drawAll();
-    } else if (t.id === 'add-btn') {
-      const { players: list, errors } = parsePlayerLines($('#paste').value, cls);
-      const errBox = $('#paste-errors');
-      errBox.hidden = !errors.length;
-      errBox.innerHTML = errors.map(esc).join('<br>');
-      if (list.length && await addPlayers(list, false)) $('#paste').value = '';
-    } else if (t.id === 'load-sample') {
-      // Chỉ nạp mẫu cho lớp chưa có ai, để không trộn người mẫu vào danh sách thật.
-      const empty = CLASSES.filter((c) => !players.some((p) => p.cls === c));
-      if (!empty.length) {
-        alert('Cả hai lớp đã có người chơi nên không nạp dữ liệu mẫu.');
-        return;
+    const mode = e.target.closest('[data-mode]')?.dataset.mode;
+    if (mode) { f.mode = mode; limit = PAGE; draw(); return; }
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+    if (act === 'more') { limit += PAGE; draw(); return; }
+    if (act === 'clear-mail') { f.mail = ''; draw(); return; }
+    if (act === 'xlsx' || act === 'csv') { doExport(act); return; }
+    const item = btn.closest('[data-reg]');
+    const reg = item && regById(item.dataset.reg);
+    if (!reg) return;
+    btn.disabled = true;
+    try {
+      if (act === 'confirm') { await updateRegistration(reg, { status: 'confirmed' }); toast(`Đã xác nhận ${reg.playerCodes.join(', ')}.`); }
+      if (act === 'unconfirm') await updateRegistration(reg, { status: 'received' });
+      if (act === 'edit') editModal(reg);
+      if (act === 'poster') posterModal(reg);
+      if (act === 'resend') {
+        const res = await requestMail('registration', reg.id, { force: true });
+        toast(res.ok ? 'Đã gửi lại thư.' : res.error, res.ok ? 'ok' : 'error');
       }
-      await addPlayers(empty.flatMap((c) => parsePlayerLines(SAMPLE_PLAYERS[c], c).players), true);
-    } else if (t.id === 'clear-sample') {
-      if (!confirm('Xóa tất cả người chơi mẫu và các cặp của họ?')) return;
-      const batch = fs.writeBatch(fs.db);
-      deletePlayers(batch, players.filter((p) => p.sample).map((p) => p.id));
-      await save(() => batch.commit());
-    } else if (t.dataset.checkin) {
-      const p = byId(t.dataset.checkin);
-      await save(() => fs.updateDoc(subDoc(fs, 'players', p.id), { checkedIn: !p.checkedIn }));
-    } else if (t.dataset.edit) {
-      const p = byId(t.dataset.edit);
-      editingId = p.id;
-      const f = $('#edit-form');
-      f.elements.name.value = p.name;
-      f.elements.gender.value = p.gender || '';
-      f.elements.level.value = p.level;
-      f.elements.cls.value = p.cls;
-      dialog.showModal();
-    } else if (t.id === 'auto-pair') {
-      const paired = new Set(teams.flatMap((x) => x.players));
-      const pool = players.filter((p) => p.cls === cls && !paired.has(p.id));
-      const { teams: made, leftover } = autoPair(pool, { preferMixed: $('#prefer-mixed').checked });
-      if (!made.length) {
-        alert('Không còn đủ 2 người chưa có cặp trong lớp này.');
-        return;
+      if (act === 'ci') {
+        const p = reg.players.find((x) => x.code === item.dataset.code);
+        const res = await checkIn(p.code, reg.id, p.name);
+        toast(res.ok ? `Đã check-in ${p.name}.` : `${p.name} đã check-in lúc ${fmtTime(res.existing.at)}.`, res.ok ? 'ok' : 'error');
       }
-      const batch = fs.writeBatch(fs.db);
-      made.forEach(([a, b]) => addTeam(batch, a, b, cls));
-      if (await save(() => batch.commit()) && leftover.length) {
-        alert(`${cls} còn 1 người chưa có cặp: ${leftover[0].name}. Xem mục "Cặp liên lớp" bên dưới.`);
+      if (act === 'undo-ci') {
+        if (window.confirm(`Huỷ lượt check-in của ${item.dataset.code}?`)) { await undoCheckIn(item.dataset.code); toast('Đã huỷ check-in.'); }
       }
-    } else if (t.id === 'manual-pair') {
-      const [a, b] = [...selected].map(byId);
-      const batch = fs.writeBatch(fs.db);
-      addTeam(batch, a, b, a.cls === b.cls ? a.cls : CROSS_CLASS);
-      selected.clear();
-      await save(() => batch.commit());
-    } else if (t.id === 'pair-cross') {
-      const paired = new Set(teams.flatMap((x) => x.players));
-      const [a, b] = CLASSES.map((c) => players.find((p) => p.cls === c && !paired.has(p.id)));
-      const batch = fs.writeBatch(fs.db);
-      addTeam(batch, a, b, CROSS_CLASS);
-      await save(() => batch.commit());
-    } else if (t.dataset.unpair) {
-      if (confirm('Rút cặp này? Hai người sẽ trở về danh sách chưa có cặp.')) {
-        await save(() => fs.deleteDoc(subDoc(fs, 'teams', t.dataset.unpair)));
-      }
-    } else if (t.dataset.rename) {
-      const team = teams.find((x) => x.id === t.dataset.rename);
-      const name = prompt('Tên cặp', team.name)?.trim();
-      if (name) await save(() => fs.updateDoc(subDoc(fs, 'teams', team.id), { name }));
+    } catch (err) {
+      console.error(err);
+      toast(err.message || 'Không thực hiện được.', 'error');
+    } finally {
+      btn.disabled = false;
     }
   });
 
-  dialog.addEventListener('close', async () => {
-    const f = $('#edit-form');
-    const p = byId(editingId);
-    if (!p) return;
-    const batch = fs.writeBatch(fs.db);
-    if (dialog.returnValue === 'delete') {
-      if (!confirm(`Xóa ${p.name}? Cặp của người này cũng bị rút.`)) return;
-      deletePlayers(batch, [p.id]);
-    } else if (dialog.returnValue === 'save') {
-      const next = {
-        name: f.elements.name.value.trim() || p.name,
-        gender: f.elements.gender.value || null,
-        level: Math.min(5, Math.max(1, Number(f.elements.level.value) || 3)),
-        cls: f.elements.cls.value,
-      };
-      batch.update(subDoc(fs, 'players', p.id), next);
-      const team = teamOf(p.id);
-      if (team && next.cls !== p.cls) batch.delete(subDoc(fs, 'teams', team.id));
-    } else {
-      return;
-    }
-    await save(() => batch.commit());
-  });
-
-  const unsubs = [
-    watchList(fs, 'players', (list) => {
-      players = list;
-      [...selected].forEach((id) => { if (!byId(id) || teamOf(id)) selected.delete(id); });
-      drawAll();
-    }),
-    watchList(fs, 'teams', (list) => { teams = list; drawAll(); }),
+  const stops = [
+    watchSettings((s) => { settings = s; }),
+    watchRegistrations((r) => { regs = r; draw(); }),
+    watchCheckins((c) => { checkins = c; draw(); }),
   ];
-  drawAll();
-  return () => unsubs.forEach((u) => u());
+  draw();
+  return () => stops.forEach((s) => s());
 }

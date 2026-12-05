@@ -1,0 +1,95 @@
+# VBN OPEN – Hướng dẫn triển khai
+
+Website tĩnh (GitHub Pages) + Firebase (Firestore, Authentication) + Google Apps Script gửi email qua Gmail.
+Không cần máy chủ riêng, không cần nâng gói Firebase.
+
+## 1. Thay code trên repo GitHub
+
+1. Trong repo đang chạy `pickleball.tcaoadm.com`, xoá toàn bộ file cũ **trừ** thư mục `.git` và file `CNAME`.
+2. Chép toàn bộ nội dung thư mục `vbn-open` vào gốc repo (đã có sẵn `CNAME` = `pickleball.tcaoadm.com`).
+3. Commit và push. GitHub Pages tự cập nhật sau 1–2 phút.
+
+Dữ liệu giải cũ (Đại chiến CEO 110 – 111) vẫn nằm trong Firestore ở `events/dai-chien-ceo`, không bị xoá.
+
+## 2. Firestore Rules
+
+Firebase Console → dự án `dai-chien-ceo-pickleball` → Firestore Database → Rules → dán toàn bộ `firestore.rules` → **Publish**. (Đã publish ngày 05/12/2026.)
+
+Kiểm tra ở Authentication → Sign-in method: bật **Google** và **Email/Password** (đã bật từ website cũ).
+Authentication → Settings → Authorized domains có `pickleball.tcaoadm.com`.
+
+## 3. Gửi email tự động (Apps Script + Gmail)
+
+1. Đăng nhập Google bằng `tcaoadm@gmail.com` (chủ dự án Firebase), mở https://script.google.com → **New project**, đặt tên `VBN OPEN Mail`.
+2. Xoá nội dung `Code.gs` mặc định, dán toàn bộ `apps-script/Code.gs`.
+3. Project Settings (bánh răng) → tích **Show "appsscript.json" manifest file in editor** → mở `appsscript.json`, dán nội dung `apps-script/appsscript.json`.
+4. Chọn hàm `setup` → **Run** → cấp quyền (Gmail, Firestore, gọi URL ngoài). Log báo “Đọc được cài đặt giải…” là thông.
+5. **Deploy → New deployment** → loại **Web app** → Execute as: **Me** → Who has access: **Anyone** → Deploy → copy **Web app URL** (đuôi `/exec`).
+6. Trên website: đăng nhập BTC → **Cài đặt** → mục Email tự động → dán URL → Lưu.
+
+> Đã làm ngày 05/12/2026: dự án Apps Script **VBN OPEN Mail** (tài khoản tcaoadm@gmail.com), Web app v1:
+> `https://script.google.com/macros/s/AKfycbwKAToTX-p_YPJ8HPbuoY_3AIdaji6WpWvV02QbPpsrzjjUS6fKeecxm-JVch7GEyu5/exec`
+> URL này đã gắn sẵn làm mặc định trong `js/core/settings.js`, nên không cần dán lại trừ khi deploy bản mới với URL khác.
+
+Ghi chú:
+- `setup` tạo hẹn giờ 10 phút một lần để gửi các thư còn “Đang chờ gửi” (khách đóng trang quá nhanh, mạng lỗi…).
+- Gmail cá nhân gửi tối đa khoảng **100 thư/ngày**. Nếu một ngày có hơn ~90 hồ sơ, dùng tài khoản Google Workspace (1.500 thư/ngày) để chạy script.
+- Muốn thư gửi từ email riêng của giải: tạo Gmail cho giải, thêm Gmail đó vào Firebase Console → Project settings → Users and permissions với quyền **Owner** (hoặc IAM role *Cloud Datastore User* + *Service Usage Consumer*), rồi làm lại bước 1–6 bằng tài khoản đó.
+- Sửa code Apps Script xong phải **Deploy → Manage deployments → Edit → Version: New version** thì mới có hiệu lực.
+
+## 4. Thiết lập ban đầu trên website
+
+Đăng nhập Google `tcaoadm@gmail.com` ở mục **BTC**:
+
+1. **Cài đặt**: tên giải (VBN OPEN/VBN CUP), thời gian, địa điểm, hotline, email liên hệ, email nhận thông báo tài trợ, URL Apps Script, cách Newbie đăng ký (cá nhân/đôi), logo VBN GROUP, nền poster đã duyệt (nếu có), gói tài trợ. Bấm **Lưu cài đặt** ít nhất một lần.
+2. **Tài khoản**: tạo tài khoản cho nhân sự check-in (quyền “Nhân sự check-in”) và BTC khác (quyền “Quản trị viên”).
+
+## 5. Chế độ demo
+
+Mở `https://pickleball.tcaoadm.com/?demo=1` để chạy thử toàn bộ luồng mà không ghi lên Firebase: dữ liệu lưu trong trình duyệt, email hiện ở **BTC → Hộp thư demo**.
+Đăng nhập demo: gõ tên bất kỳ (quyền quản trị) hoặc tên bắt đầu bằng `checkin` (quyền check-in), không cần mật khẩu.
+Thoát demo: `?demo=0`.
+
+## 6. Kịch bản nghiệm thu (trên điện thoại)
+
+**VĐV (hạng mục đôi)**
+1. Landing → Đăng ký thi đấu → Đôi nam nữ → nhập 2 VĐV, chọn và căn ảnh → Gửi (thử bấm 2 lần).
+2. Trang hồ sơ hiện 2 mã DNN-0001, DNN-0002, trạng thái “Đã nhận đăng ký”, QR từng người, poster có ảnh và tên cả hai → Tải poster.
+3. Kiểm tra email (2 VĐV chung email → 1 thư có 2 mã).
+4. Tải lại trang đăng ký → tự mở lại hồ sơ cũ, không tạo hồ sơ mới.
+5. Đăng ký lại cùng số điện thoại trong cùng hạng mục → hệ thống báo trùng.
+
+**BTC**
+6. BTC → Vận động viên → Xác nhận tham gia → lọc theo hạng mục/trạng thái/check-in, tìm theo tên/SĐT/mã → xuất Excel, CSV.
+7. Sửa tên, thay ảnh → Poster → Tạo lại. Gửi lại thư.
+
+**Check-in**
+8. Đăng nhập tài khoản check-in → quét QR của DNN-0001 (bằng nút Quét mã QR hoặc app Camera) → màn hình hiện tên, hạng mục, đồng đội, trạng thái → Xác nhận.
+9. Quét lại cùng QR → hiện “Đã check-in” kèm giờ, không tạo lượt mới. Check-in DNN-0002 lúc khác.
+10. Quản trị viên huỷ được lượt check-in nhầm (BTC → Vận động viên → Từng VĐV → Huỷ check-in, hoặc ngay trên màn check-in).
+
+**Tài trợ**
+11. Landing → Đăng ký tài trợ → chọn gói → điền form, tải logo → Gửi → trang cảm ơn + thư cảm ơn; BTC nhận thư thông báo.
+12. BTC → Nhà tài trợ → tìm, lọc gói/trạng thái → chuyển “Đã liên hệ” / “Đã xác nhận tài trợ” / “Không tiếp tục”, ghi chú, tải logo → xuất Excel/CSV.
+
+## 7. Cấu trúc dữ liệu (Firestore, `events/vbn-open/...`)
+
+| Collection | Nội dung |
+|---|---|
+| `registrations` | Hồ sơ đội: hạng mục, VĐV (tên, SĐT, email, mã), trạng thái, trạng thái thư |
+| `counters` | Số thứ tự cấp mã theo hạng mục (DN, DNN, NB) |
+| `dedupe` | Mã băm SĐT/email theo hạng mục để báo trùng |
+| `photos` | Ảnh VĐV đã căn khung (JPEG ~150–300 KB) |
+| `checkins` | Một lượt check-in mỗi mã VĐV: giờ, tài khoản thực hiện |
+| `sponsors`, `sponsorLogos` | Hồ sơ tài trợ và logo |
+| `assets` | Logo giải, nền poster |
+
+Mã VĐV đã cấp không dùng lại kể cả khi xoá hồ sơ. Ảnh lưu trực tiếp trong Firestore (gói miễn phí 1 GB, đủ cho vài nghìn ảnh), không cần Firebase Storage.
+
+## 8. Việc BTC cần chốt
+
+- Newbie đăng ký cá nhân hay theo đôi (Cài đặt → Newbie đăng ký theo). Mặc định: cá nhân.
+- Thời điểm xác nhận suất thi đấu (khi nào BTC bấm “Xác nhận tham gia”).
+- Mẫu poster chính thức: xuất nền 1080×1350 theo vị trí ô ảnh ghi trong Cài đặt rồi tải lên. Chưa có thì dùng mẫu đỏ – trắng mặc định.
+- Địa chỉ gửi email của giải (xem mục 3).
+- Tên gói, mức và quyền lợi tài trợ trước khi công bố (đang là mức dự kiến theo brief). Email nhận thông báo hồ sơ tài trợ mới.

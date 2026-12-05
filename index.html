@@ -3,39 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f3d2e">
-  <title>Đại chiến CEO 110 – CEO 111</title>
+  <meta name="theme-color" content="#d71920">
+  <meta name="description" content="Đăng ký thi đấu, nhận mã vận động viên, tải poster và check-in giải Pickleball VBN OPEN.">
+  <meta property="og:title" content="VBN OPEN – Giải Pickleball">
+  <meta property="og:description" content="Đăng ký thi đấu Đôi nam, Đôi nam nữ và Newbie. Nhận mã VĐV và poster ngay sau khi đăng ký.">
+  <title>VBN OPEN – Giải Pickleball</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="layout">
-    <aside class="sidebar" aria-label="Điều hướng chính">
-      <a class="brand" href="#/">
-        <span class="brand-ball" aria-hidden="true"></span>
-        <span class="brand-text">Đại chiến<br><small>CEO 110 – CEO 111</small></span>
-      </a>
-      <nav class="nav" id="nav"></nav>
-      <div class="sidebar-account" id="sidebar-account"></div>
-    </aside>
-
-    <div class="main-col">
-      <header class="topbar">
-        <a class="brand brand-compact" href="#/">
-          <span class="brand-ball" aria-hidden="true"></span>
-          <span>Đại chiến CEO 110 – 111</span>
-        </a>
-        <div id="topbar-account"></div>
-      </header>
-      <div id="banner" class="banner" hidden></div>
-      <main id="view" class="view" tabindex="-1"></main>
-    </div>
-  </div>
-
-  <nav class="tabbar" id="tabbar" aria-label="Điều hướng chính"></nav>
-
+  <header class="topbar">
+    <a class="brand" href="#/" id="brand">
+      <span class="brand-logo" id="brand-logo" aria-hidden="true"></span>
+      <span class="brand-name" id="brand-name">VBN OPEN</span>
+    </a>
+    <nav class="topnav" id="topnav" aria-label="Điều hướng"></nav>
+    <div class="topbar-account" id="topbar-account"></div>
+  </header>
+  <div id="banner" class="banner" hidden></div>
+  <main id="view" class="view" tabindex="-1"></main>
+  <nav class="tabbar" id="tabbar" aria-label="Điều hướng"></nav>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

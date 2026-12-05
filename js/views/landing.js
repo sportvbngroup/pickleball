@@ -1,0 +1,83 @@
+import { esc, icon, fmtMoney, safeImg } from '../dom.js';
+import { watchSettings, getAsset } from '../store.js';
+import { categories } from '../core/settings.js';
+import { myRegs } from './my-profiles.js';
+
+export function render(el) {
+  let settings = null;
+  let logo = '';
+
+  function draw() {
+    if (!settings) { el.innerHTML = ''; return; }
+    const s = settings;
+    const mine = myRegs();
+    const cats = categories(s);
+    el.innerHTML = `
+      <section class="hero">
+        <div class="hero-inner">
+          <span class="hero-logo">${logo ? `<img src="${logo}" alt="${esc(s.organizer)}">` : esc(s.organizer)}</span>
+          <h1>${esc(s.name)}</h1>
+          <div class="tagline">${esc(s.tagline)}</div>
+          <div class="hero-meta">
+            ${s.dateText ? `<span>${icon('calendar')} ${esc(s.dateText)}</span>` : ''}
+            ${s.venue ? `<span>${icon('pin')} ${esc(s.venue)}</span>` : ''}
+          </div>
+          <div class="hero-cta">
+            ${s.registrationOpen
+              ? `<a class="btn btn-lg" href="#/dang-ky">${icon('form')} Đăng ký thi đấu</a>`
+              : '<span class="btn btn-lg" aria-disabled="true">Đã đóng đăng ký</span>'}
+            <a class="btn btn-lg btn-outline" href="#/tai-tro">${icon('gift')} Đăng ký tài trợ</a>
+          </div>
+        </div>
+      </section>
+
+      <div class="container">
+        ${mine.length ? `<div class="info row-between" style="margin-bottom:18px">
+          <span>Bạn đã đăng ký ${mine.length} hồ sơ trên máy này.</span>
+          <a class="btn btn-small btn-navy" href="${mine.length === 1 ? `#/ho-so/${esc(mine[0].id)}` : '#/ho-so'}">Mở hồ sơ</a></div>` : ''}
+
+        <section class="section">
+          <p class="muted">${esc(s.intro)}</p>
+          <h2 class="section-title">Hạng mục thi đấu</h2>
+          <div class="grid-3">
+            ${cats.map((c) => `
+              <a class="cat-card" href="#/dang-ky/${c.id}">
+                <span class="code">${esc(c.name)}</span>
+                <span class="muted small">${esc(c.desc)} ${c.size === 2 ? 'Đăng ký theo đôi, một người nhập cho cả hai.' : 'Đăng ký cá nhân.'}</span>
+                <span class="go">Đăng ký ${esc(c.name)} →</span>
+              </a>`).join('')}
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 class="section-title">Đăng ký thế nào?</h2>
+          <div class="steps">
+            <div class="step"><b>Điền form</b><span class="muted small">Họ tên, số điện thoại, email và ảnh cá nhân của từng VĐV.</span></div>
+            <div class="step"><b>Nhận mã VĐV</b><span class="muted small">Mỗi VĐV có mã riêng và mã QR, gửi kèm email xác nhận.</span></div>
+            <div class="step"><b>Tải poster</b><span class="muted small">Poster có ảnh và tên của bạn, sẵn để đăng Facebook, Zalo.</span></div>
+            <div class="step"><b>Check-in tại sân</b><span class="muted small">Đưa mã QR cho BTC quét. Mỗi VĐV check-in riêng.</span></div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="row-between"><h2 class="section-title">Đồng hành cùng giải</h2>
+            <a class="btn btn-small btn-ghost" href="#/tai-tro">Xem quyền lợi</a></div>
+          <div class="pkg-list">
+            ${s.sponsorPackages.map((p, i) => `
+              <a class="pkg ${i === 0 ? 'pkg-main' : ''}" href="#/tai-tro?goi=${encodeURIComponent(p.id)}" style="text-decoration:none;color:inherit">
+                <span class="pkg-name">${esc(p.name)}</span>
+                <span class="pkg-amount">${esc(fmtMoney(p.amount))}</span>
+              </a>`).join('')}
+          </div>
+        </section>
+      </div>
+      <footer class="footer">
+        <b>${esc(s.name)}</b> · ${esc(s.organizer)}<br>
+        ${s.hotline ? `Hotline: <a href="tel:${esc(s.hotline)}">${esc(s.hotline)}</a>` : ''}
+        ${s.contactEmail ? ` · <a href="mailto:${esc(s.contactEmail)}">${esc(s.contactEmail)}</a>` : ''}
+      </footer>`;
+  }
+
+  getAsset('logo').then((d) => { logo = safeImg(d); draw(); }).catch(() => {});
+  return watchSettings((s) => { settings = s; draw(); });
+}

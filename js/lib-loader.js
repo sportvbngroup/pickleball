@@ -21,12 +21,30 @@ export function loadScript(src, globalName) {
 
 export const QR_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
 export const XLSX_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+export const JSQR_LIB = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
 
-// Địa chỉ công khai của website. Khi đang chạy thử trên máy (localhost), mã QR vẫn trỏ về địa chỉ thật
-// để in ra dùng được ngay; còn khi đã đưa lên mạng thì dùng đúng địa chỉ đang mở.
+// Địa chỉ công khai của website: khi chạy thử trên máy, đường dẫn trong QR/email vẫn trỏ về địa chỉ thật.
 export const PUBLIC_BASE = 'https://pickleball.tcaoadm.com/';
 const isLocal = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 
 export function siteUrl(hash = '') {
   return `${isLocal() ? PUBLIC_BASE : `${location.origin}${location.pathname}`}${hash}`;
+}
+
+// Mã QR dạng SVG cho một đoạn văn bản.
+export async function qrSvg(text, cellSize = 6) {
+  const factory = await loadScript(QR_LIB, 'qrcode');
+  const qr = factory(0, 'M');
+  qr.addData(text);
+  qr.make();
+  return qr.createSvgTag({ cellSize, margin: 2, scalable: true });
+}
+
+// Mã QR dạng canvas (dùng khi cần ghép vào ảnh).
+export async function qrDataUrl(text, cellSize = 8) {
+  const factory = await loadScript(QR_LIB, 'qrcode');
+  const qr = factory(0, 'M');
+  qr.addData(text);
+  qr.make();
+  return qr.createDataURL(cellSize, 2);
 }

@@ -4,20 +4,35 @@ import { usernameToEmail, isAccountEmail, emailToUsername, authErrorText } from 
 const SDK = 'https://www.gstatic.com/firebasejs/11.0.2';
 
 export const ROLE_LABEL = {
-  admin: 'Ban tổ chức',
-  referee: 'Trọng tài',
+  admin: 'Quản trị viên',
+  checkin: 'Nhân sự check-in',
   pending: 'Chờ duyệt',
   guest: 'Khách',
 };
 
-// Trạng thái phiên dùng chung cho cả website.
+// Chế độ demo: dữ liệu lưu trên trình duyệt này, không cần Firebase. Bật bằng ?demo=1 trên địa chỉ trang,
+// tắt bằng ?demo=0. Dùng để BTC/dev chạy thử toàn bộ luồng trên điện thoại.
+function readDemo() {
+  try {
+    const q = new URLSearchParams(location.search).get('demo');
+    if (q === '1') localStorage.setItem('vbn-demo', '1');
+    if (q === '0') localStorage.removeItem('vbn-demo');
+    return !firebaseConfig || localStorage.getItem('vbn-demo') === '1';
+  } catch {
+    return !firebaseConfig;
+  }
+}
+
 export const session = {
-  configured: Boolean(firebaseConfig),
+  demo: readDemo(),
   ready: false,
   user: null,
   role: 'guest',
   error: null,
 };
+
+export const isStaff = () => session.role === 'admin' || session.role === 'checkin';
+export const isAdmin = () => session.role === 'admin';
 
 const listeners = new Set();
 let fb = null;
@@ -31,9 +46,14 @@ export function onSession(fn) {
   return () => listeners.delete(fn);
 }
 
-// Nạp Firebase chỉ khi đã có cấu hình, để chế độ xem thử chạy được cả khi không có mạng.
+const DEMO_USER_KEY = 'vbn-demo-user';
+
 export async function initFirebase() {
-  if (!session.configured) {
+  if (session.demo) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(DEMO_USER_KEY) || 'null');
+      if (saved) { session.user = saved.user; session.role = saved.role; }
+    } catch { /* bỏ qua */ }
     session.ready = true;
     emit();
     return;
@@ -45,7 +65,6 @@ export async function initFirebase() {
       import(`${SDK}/firebase-firestore.js`),
     ]);
     const app = appMod.initializeApp(firebaseConfig);
-    // Lưu tạm trên máy để trọng tài bấm điểm được khi mạng chập chờn.
     const db = fsMod.initializeFirestore(app, {
       localCache: fsMod.persistentLocalCache({ tabManager: fsMod.persistentMultipleTabManager() }),
     });
@@ -69,7 +88,7 @@ export async function initFirebase() {
     });
   } catch (err) {
     console.error(err);
-    session.error = `Không kết nối được Firebase: ${err.message}`;
+    session.error = `Không kết nối được máy chủ: ${err.message}`;
     session.ready = true;
     emit();
   }
@@ -80,13 +99,14 @@ async function resolveRole(user) {
   const { doc, getDoc, setDoc, serverTimestamp } = fb.fsMod;
   try {
     const snap = await getDoc(doc(fb.db, 'roles', user.uid));
-    if (snap.exists()) return snap.data().role;
-    // Người mới: ghi vào danh sách chờ để ban tổ chức duyệt.
-    await setDoc(doc(fb.db, 'pendingRoles', user.uid), {
-      email: user.email,
-      name: user.displayName || user.email,
-      createdAt: serverTimestamp(),
-    });
+    if (snap.exists() && ['admin', 'checkin'].includes(snap.data().role)) return snap.data().role;
+    if (!snap.exists()) {
+      await setDoc(doc(fb.db, 'pendingRoles', user.uid), {
+        email: user.email,
+        name: user.displayName || user.email,
+        createdAt: serverTimestamp(),
+      });
+    }
   } catch (err) {
     console.error(err);
   }
@@ -94,6 +114,7 @@ async function resolveRole(user) {
 }
 
 export async function signIn() {
+  if (session.demo) return;
   if (!fb) return;
   const { GoogleAuthProvider, signInWithPopup, signInWithRedirect } = fb.authMod;
   const provider = new GoogleAuthProvider();
@@ -108,9 +129,18 @@ export async function signIn() {
   }
 }
 
-// Đăng nhập bằng tên đăng nhập và mật khẩu do ban tổ chức cấp. Trả về chuỗi lỗi hoặc null.
+// Đăng nhập bằng tên đăng nhập và mật khẩu do BTC cấp. Trả về chuỗi lỗi hoặc null.
 export async function signInWithAccount(username, password) {
-  if (!fb) return 'Chưa kết nối Firebase.';
+  if (session.demo) {
+    // Demo: tên bắt đầu bằng "checkin" là nhân sự check-in, còn lại là quản trị viên.
+    const u = String(username || '').trim().toLowerCase() || 'admin';
+    session.user = { uid: `demo-${u}`, name: u, email: null, username: u };
+    session.role = u.startsWith('checkin') ? 'checkin' : 'admin';
+    localStorage.setItem(DEMO_USER_KEY, JSON.stringify({ user: session.user, role: session.role }));
+    emit();
+    return null;
+  }
+  if (!fb) return 'Chưa kết nối máy chủ.';
   try {
     await fb.authMod.signInWithEmailAndPassword(fb.auth, usernameToEmail(username), password);
     return null;
@@ -119,10 +149,11 @@ export async function signInWithAccount(username, password) {
   }
 }
 
-// Ban tổ chức tạo tài khoản cho người khác. Dùng một bản Firebase phụ, không lưu phiên,
-// để việc tạo tài khoản không làm ban tổ chức bị đăng xuất. Trả về { uid } hoặc { error }.
+// BTC tạo tài khoản cho người khác bằng một bản Firebase phụ không lưu phiên,
+// để việc tạo tài khoản không làm người tạo bị đăng xuất. Trả về { uid } hoặc { error }.
 export async function createManagedAccount({ username, password, name, role }) {
-  if (!fb) return { error: 'Chưa kết nối Firebase.' };
+  if (session.demo) return { error: 'Chế độ demo không tạo tài khoản thật.' };
+  if (!fb) return { error: 'Chưa kết nối máy chủ.' };
   const { appMod, authMod, fsMod } = fb;
   let secondary;
   try {
@@ -132,7 +163,7 @@ export async function createManagedAccount({ username, password, name, role }) {
     const cred = await authMod.createUserWithEmailAndPassword(auth2, email, password);
     await authMod.updateProfile(cred.user, { displayName: name });
     await fsMod.setDoc(fsMod.doc(fb.db, 'roles', cred.user.uid), {
-      role, name, email, username, court: null, createdBy: session.user?.uid || null, createdVia: 'password',
+      role, name, email, username, createdBy: session.user?.uid || null, createdVia: 'password',
     });
     await authMod.signOut(auth2);
     return { uid: cred.user.uid };
@@ -143,7 +174,6 @@ export async function createManagedAccount({ username, password, name, role }) {
   }
 }
 
-// Người dùng tự đổi mật khẩu của mình (chỉ với tài khoản tên đăng nhập). Trả về chuỗi lỗi hoặc null.
 export async function changeMyPassword(currentPassword, newPassword) {
   if (!fb?.auth.currentUser) return 'Bạn chưa đăng nhập.';
   const { EmailAuthProvider, reauthenticateWithCredential, updatePassword } = fb.authMod;
@@ -158,10 +188,28 @@ export async function changeMyPassword(currentPassword, newPassword) {
 }
 
 export async function signOutUser() {
+  if (session.demo) {
+    session.user = null;
+    session.role = 'guest';
+    localStorage.removeItem(DEMO_USER_KEY);
+    emit();
+    return;
+  }
   if (fb) await fb.authMod.signOut(fb.auth);
 }
 
-// Truy cập Firestore cho các trang: trả về db cùng các hàm của SDK, hoặc null ở chế độ xem thử.
+export async function getIdToken() {
+  return fb?.auth.currentUser ? fb.auth.currentUser.getIdToken() : null;
+}
+
+// Firestore cho lớp dữ liệu: db cùng các hàm của SDK, hoặc null ở chế độ demo / chưa kết nối.
 export function firestore() {
   return fb ? { db: fb.db, ...fb.fsMod } : null;
+}
+
+export function whenReady() {
+  if (session.ready) return Promise.resolve(session);
+  return new Promise((resolve) => {
+    const off = onSession((s) => { if (s.ready) { off(); resolve(s); } });
+  });
 }

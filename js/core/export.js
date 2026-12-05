@@ -1,67 +1,71 @@
-// Dựng bảng dữ liệu để xuất Excel/CSV. Mỗi trang tính là một mảng hàng, hàng đầu là tiêu đề.
-import { rankTeams, classScore, isDone } from './standings.js';
+// Dựng bảng để xuất Excel/CSV. Mỗi trang tính là mảng hàng, hàng đầu là tiêu đề.
+import { categoryName, REG_STATUS, SPONSOR_STATUS, MAIL_STATUS } from './settings.js';
+import { toDate } from '../dom.js';
+import { loadScript, XLSX_LIB } from '../lib-loader.js';
 
-const GENDER = { M: 'Nam', F: 'Nữ' };
-const STATUS = { scheduled: 'Chờ', called: 'Đã gọi', live: 'Đang đánh', done: 'Xong', walkover: 'Xử thua' };
+const fmt = (v) => {
+  const d = toDate(v);
+  if (!d) return '';
+  const p = (x) => String(x).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
 
-export function buildSheets({ players, teams, matches, settings, classes, drawOrder = {} }) {
-  const nameOf = (id) => players.find((p) => p.id === id)?.name || '';
-  const courtOf = (id) => settings.courts.find((c) => c.id === id)?.name || id || '';
-  const sorted = [...matches].sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0) || String(a.court).localeCompare(String(b.court)));
-  const ranked = rankTeams(matches, teams, ['pool'], drawOrder);
-  const score = classScore(matches, settings.classPoints, classes);
-
-  return {
-    'Người chơi': [
-      ['Tên', 'Lớp', 'Giới tính', 'Trình độ', 'Đã đến'],
-      ...[...players].sort((a, b) => a.cls.localeCompare(b.cls) || a.name.localeCompare(b.name, 'vi'))
-        .map((p) => [p.name, p.cls, GENDER[p.gender] || 'Chưa rõ', p.level, p.checkedIn ? 'Có' : 'Không']),
-    ],
-    'Cặp': [
-      ['Tên cặp', 'Lớp', 'Người 1', 'Người 2'],
-      ...teams.map((t) => [t.name, t.cls, nameOf(t.players[0]), nameOf(t.players[1])]),
-    ],
-    'Lịch và kết quả': [
-      ['Giờ', 'Sân', 'Phần', 'Đội A', 'Đội B', 'Trạng thái', 'Tỷ số', 'Đội thắng', 'Tính điểm lớp', 'Ghi chú'],
-      ...sorted.map((m) => [
-        m.startAt, courtOf(m.court), m.label, m.a?.name || '', m.b?.name || '', STATUS[m.status] || m.status,
-        (m.games || []).map((g) => `${g.a}-${g.b}`).join(', '),
-        isDone(m) ? (m.winner === 'A' ? m.a?.name : m.b?.name) : '',
-        m.countsForClass ? 'Có' : 'Không',
-        m.walkoverReason || '',
-      ]),
-    ],
-    'Xếp hạng': [
-      ['Hạng', 'Cặp', 'Lớp', 'Số trận', 'Thắng', 'Thua', 'Hiệu số', 'Điểm ghi'],
-      ...ranked.map((r, i) => [i + 1, r.name, r.cls, r.played, r.wins, r.losses, r.diff, r.pf]),
-    ],
-    'Điểm lớp': [
-      ['Lớp', 'Vòng bảng', 'Tứ kết, bán kết', 'Chung kết', 'Siêu kinh điển', 'Tổng'],
-      ...classes.map((c) => [c, score[c].pool, score[c].semi, score[c].final, score[c].clash, score[c].total]),
-    ],
-  };
+export function playerRows(players, checkins) {
+  return [
+    ['Mã VĐV', 'Họ tên', 'Hạng mục', 'Số điện thoại', 'Email', 'Đồng đội', 'Mã đồng đội', 'Trạng thái hồ sơ', 'Có ảnh', 'Check-in lúc', 'Người check-in', 'Thư xác nhận', 'Ngày đăng ký'],
+    ...players.map((p) => {
+      const c = checkins[p.code];
+      return [p.code, p.name, categoryName(p.reg.category), p.phone, p.email, p.partner?.name || '', p.partner?.code || '',
+        REG_STATUS[p.reg.status] || p.reg.status, p.reg.photos?.[p.idx] ? 'Có' : 'Chưa', c ? fmt(c.at) : '', c?.byName || '',
+        MAIL_STATUS[p.reg.mail?.status] || '', fmt(p.reg.createdAt)];
+    }),
+  ];
 }
 
-// CSV có BOM để Excel đọc đúng tiếng Việt có dấu.
+export function teamRows(regs, checkins) {
+  return [
+    ['Mã đội', 'Hạng mục', 'VĐV 1', 'Mã 1', 'SĐT 1', 'Email 1', 'VĐV 2', 'Mã 2', 'SĐT 2', 'Email 2', 'Trạng thái', 'Đã check-in', 'Thư xác nhận', 'Ngày đăng ký'],
+    ...regs.map((r) => {
+      const [a, b] = r.players;
+      return [r.playerCodes.join(' / '), categoryName(r.category), a.name, a.code, a.phone, a.email,
+        b?.name || '', b?.code || '', b?.phone || '', b?.email || '',
+        REG_STATUS[r.status] || r.status, `${r.players.filter((p) => checkins[p.code]).length}/${r.players.length}`,
+        MAIL_STATUS[r.mail?.status] || '', fmt(r.createdAt)];
+    }),
+  ];
+}
+
+export function sponsorRows(list, settingsLabel) {
+  return [
+    ['Doanh nghiệp/Thương hiệu', 'Người liên hệ', 'Số điện thoại', 'Email', 'Gói', 'Mức (đ)', 'Trạng thái', 'Có logo', 'Ghi chú của doanh nghiệp', 'Ghi chú BTC', 'Ngày gửi'],
+    ...list.map((s) => [s.company, s.contact, s.phone, s.email, settingsLabel(s.packageId) || s.packageName, s.amount || '',
+      SPONSOR_STATUS[s.status] || s.status, s.hasLogo ? 'Có' : 'Chưa', s.note || '', s.adminNote || '', fmt(s.createdAt)]),
+  ];
+}
+
+// CSV có BOM để Excel đọc đúng tiếng Việt.
 export function toCsv(rows) {
   const cell = (v) => {
     const s = String(v ?? '');
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return `﻿${rows.map((r) => r.map(cell).join(',')).join('\r\n')}`;
 }
 
-// Nhà vô địch: đội thắng chung kết (nếu có) và lớp có tổng điểm cao hơn.
-export function champions(matches, settings, classes) {
-  const final = matches.find((m) => m.stage === 'final' && isDone(m));
-  const score = classScore(matches, settings.classPoints, classes);
-  const [c1, c2] = classes;
-  const classWinner = score[c1].total === score[c2].total ? null : score[c1].total > score[c2].total ? c1 : c2;
-  return {
-    team: final ? (final.winner === 'A' ? final.a : final.b) : null,
-    runnerUp: final ? (final.winner === 'A' ? final.b : final.a) : null,
-    finalScore: final ? (final.games || []).map((g) => (final.winner === 'A' ? `${g.a}–${g.b}` : `${g.b}–${g.a}`)).join(', ') : '',
-    classWinner,
-    classScore: score,
-  };
+export async function xlsxBlob(sheets) {
+  const XLSX = await loadScript(XLSX_LIB, 'XLSX');
+  const wb = XLSX.utils.book_new();
+  Object.entries(sheets).forEach(([name, rows]) => {
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = rows[0].map((_, i) => ({ wch: Math.min(40, Math.max(10, ...rows.map((r) => String(r[i] ?? '').length + 2))) }));
+    XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31));
+  });
+  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  return new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
+
+export const stamp = () => {
+  const d = new Date();
+  const p = (x) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+};

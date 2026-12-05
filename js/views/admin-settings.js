@@ -1,209 +1,203 @@
-import { esc } from '../dom.js';
-import { requireAdmin, eventDoc, sub, watchEvent, save, CLASSES } from '../data.js';
-import { PRESETS, SCORING_FIELDS, withDefaults, estimateMinutes, resizeCourts } from '../core/settings.js';
+import { esc, icon, toast, safeImg } from '../dom.js';
+import { isAdmin, session } from '../firebase.js';
+import { watchSettings, saveSettings, getAsset, saveAsset, resetDemo } from '../store.js';
+import { randomId } from '../core/registration.js';
+import { compressLogo, compressPosterBg } from '../core/image.js';
+import { renderPoster } from '../core/poster.js';
 
-const STAGE_LABELS = {
-  warmup: 'Khởi động xoay cặp trộn lớp (không tính điểm lớp)',
-  pool: 'Vòng bảng đan chéo (tính điểm lớp)',
-  playoff: 'Bán kết và chung kết 4 cặp',
-  clash: 'Trận siêu kinh điển kiểu MLP',
-};
-const POINT_LABELS = { pool: 'Thắng vòng bảng', semi: 'Thắng bán kết', final: 'Thắng chung kết', clash: 'Thắng siêu kinh điển' };
-
-function field(label, help, control) {
-  return `<label class="field"><span class="field-label">${label}</span>${control}<span class="field-help">${help}</span></label>`;
-}
-
-function formHtml(s, locked) {
-  const dis = (name) => (locked && SCORING_FIELDS.includes(name) ? 'disabled' : '');
-  const num = (name, value, min, max) =>
-    `<input type="number" inputmode="numeric" name="${name}" value="${value ?? ''}" min="${min}" max="${max}" ${dis(name)}>`;
-
-  return `
-    <section class="card">
-      <h2>Mẫu luật dựng sẵn</h2>
-      <div class="preset-row">
-        ${Object.entries(PRESETS).map(([key, p]) => `
-          <button type="button" class="preset" data-preset="${key}" ${locked ? 'disabled' : ''}>
-            <b>${esc(p.label)}</b><span>${esc(p.desc)}</span>
-          </button>`).join('')}
-      </div>
-      ${locked ? '<p class="note">Giải đã có trận bắt đầu nên không đổi được luật tính điểm, để các trận được tính công bằng.</p>' : ''}
-    </section>
-
-    <section class="card form-grid">
-      <h2>Luật tính điểm</h2>
-      ${field('Cách tính điểm', '"Mỗi pha một điểm": ai thắng pha bóng thì được điểm. "Chỉ đội giao được điểm": cách truyền thống, đọc điểm 3 số.', `
-        <select name="scoringMode" ${dis('scoringMode')}>
-          <option value="rally" ${s.scoringMode === 'rally' ? 'selected' : ''}>Mỗi pha một điểm</option>
-          <option value="sideout" ${s.scoringMode === 'sideout' ? 'selected' : ''}>Chỉ đội giao được điểm</option>
-        </select>`)}
-      ${field('Chơi tới mấy điểm', 'Thường là 11. Có thể chọn 15 hoặc 21.', num('pointsToWin', s.pointsToWin, 5, 21))}
-      ${field('Phải hơn mấy điểm', 'Thường là 2: 11–10 thì đánh tiếp tới 12–10.', num('winBy', s.winBy, 1, 2))}
-      ${field('Điểm tối đa', 'Tới điểm này ai chạm trước thắng, để trận không kéo dài. Để trống nếu không giới hạn.', num('pointCap', s.pointCap, 5, 30))}
-      ${field('Số ván mỗi trận', '1 ván, hoặc thắng 2 trong 3 ván.', `
-        <select name="gamesPerMatch" ${dis('gamesPerMatch')}>
-          <option value="1" ${s.gamesPerMatch === 1 ? 'selected' : ''}>1 ván</option>
-          <option value="3" ${s.gamesPerMatch === 3 ? 'selected' : ''}>Thắng 2 trong 3 ván</option>
-        </select>`)}
-      ${field('Số lần hội ý mỗi ván', 'Mỗi đội được xin dừng ngắn bao nhiêu lần.', num('timeoutsPerGame', s.timeoutsPerGame, 0, 3))}
-      <label class="check">
-        <input type="checkbox" name="rallyWinOnServeOnly" ${s.rallyWinOnServeOnly ? 'checked' : ''} ${dis('rallyWinOnServeOnly')}>
-        <span>Điểm quyết định ván phải thắng khi đang giao bóng <small>(chỉ dùng với "Mỗi pha một điểm")</small></span>
-      </label>
-    </section>
-
-    <section class="card form-grid">
-      <h2>Thời gian và sân</h2>
-      ${field('Giờ bắt đầu', '', `<input type="time" name="startTime" value="${esc(s.startTime)}">`)}
-      ${field('Giờ kết thúc', 'Website dùng khung giờ này để tự tính số trận mỗi cặp.', `<input type="time" name="endTime" value="${esc(s.endTime)}">`)}
-      ${field('Nghỉ giữa các phần (phút)', '', num('breakMinutes', s.breakMinutes, 0, 60))}
-      ${field('Phút mỗi trận', `Để trống thì tự tính theo luật: hiện khoảng <b data-estimate>${estimateMinutes(s)}</b> phút.`, num('minutesPerMatch', s.minutesPerMatch, 5, 90))}
-      ${field('Số sân', 'Đổi số sân rồi sửa tên từng sân nếu muốn.', `<input type="number" inputmode="numeric" name="courtCount" value="${s.courts.length}" min="1" max="20">`)}
-      <div class="court-names">${s.courts.map((c, i) => `
-        <input type="text" data-court="${i}" value="${esc(c.name)}" aria-label="Tên sân ${i + 1}">`).join('')}
-      </div>
-    </section>
-
-    <section class="card form-grid">
-      <h2>Các phần của giải</h2>
-      ${Object.entries(STAGE_LABELS).map(([k, label]) => `
-        <label class="check"><input type="checkbox" name="stage-${k}" ${s.stages[k] ? 'checked' : ''}><span>${label}</span></label>`).join('')}
-      <h2 style="margin-top:12px">Điểm cộng cho lớp khi thắng</h2>
-      ${Object.entries(POINT_LABELS).map(([k, label]) => field(label, '', num(`points-${k}`, s.classPoints[k], 0, 20))).join('')}
-    </section>
-
-    <div class="sticky-actions"><button class="btn" type="submit">Lưu cài đặt</button></div>`;
-}
-
-function readForm(form, courts) {
-  const v = (n) => form.elements[n]?.value;
-  const int = (n) => (v(n) === '' || v(n) == null ? null : Number(v(n)));
-  return {
-    scoringMode: v('scoringMode'),
-    pointsToWin: int('pointsToWin') ?? 11,
-    winBy: int('winBy') ?? 2,
-    pointCap: int('pointCap'),
-    gamesPerMatch: int('gamesPerMatch') ?? 1,
-    timeoutsPerGame: int('timeoutsPerGame') ?? 2,
-    rallyWinOnServeOnly: form.elements.rallyWinOnServeOnly.checked,
-    startTime: v('startTime'),
-    endTime: v('endTime'),
-    breakMinutes: int('breakMinutes') ?? 0,
-    minutesPerMatch: int('minutesPerMatch'),
-    courts: courts.map((c, i) => ({ ...c, name: form.querySelector(`[data-court="${i}"]`)?.value.trim() || c.name })),
-    stages: Object.fromEntries(Object.keys(STAGE_LABELS).map((k) => [k, form.elements[`stage-${k}`].checked])),
-    classPoints: Object.fromEntries(Object.keys(POINT_LABELS).map((k) => [k, int(`points-${k}`) ?? 0])),
-  };
-}
-
-function refereesHtml(referees, courts) {
-  if (!referees.length) {
-    return '<p class="muted">Chưa có trọng tài. Người làm trọng tài bấm Đăng nhập, rồi bạn duyệt họ ở trang <a href="#/phan-quyen">Phân quyền</a>.</p>';
-  }
-  const perCourt = Object.fromEntries(courts.map((c) => [c.id, referees.filter((r) => r.court === c.id).length]));
-  const warnings = courts
-    .filter((c) => perCourt[c.id] !== 1)
-    .map((c) => `${esc(c.name)}: ${perCourt[c.id] === 0 ? 'chưa có trọng tài' : `${perCourt[c.id]} trọng tài`}`);
-  return `
-    ${warnings.length ? `<p class="note">${warnings.join(' · ')}</p>` : ''}
-    <ul class="list">${referees.map((r) => `
-      <li class="list-item">
-        <span><b>${esc(r.name)}</b><br><span class="muted">${esc(r.email)}</span></span>
-        <select data-referee="${esc(r.id)}" aria-label="Sân của ${esc(r.name)}">
-          <option value="">Chưa phân sân</option>
-          ${courts.map((c) => `<option value="${esc(c.id)}" ${r.court === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
-        </select>
-      </li>`).join('')}</ul>`;
-}
-
-export function render(el, { session }) {
-  el.innerHTML = '<h1>Cài đặt giải</h1>';
-  const fs = requireAdmin(el, session);
-  if (!fs) return null;
-
-  const form = document.createElement('form');
-  form.className = 'stack';
-  const refCard = document.createElement('section');
-  refCard.className = 'card';
-  el.append(form, refCard);
-
-  let settings = withDefaults();
-  let courts = settings.courts;
-  let locked = false;
-  let referees = [];
+export function render(el) {
+  if (!isAdmin()) { el.innerHTML = '<div class="container"><div class="card">Chỉ quản trị viên xem được mục này.</div></div>'; return null; }
+  let settings = null;
+  let packages = null;
+  let assets = { logo: '', posterBg: '' };
   let dirty = false;
 
-  const drawForm = () => {
-    form.innerHTML = formHtml({ ...settings, courts }, locked);
-  };
-  const drawReferees = () => {
-    refCard.innerHTML = `<h2>Trọng tài và sân</h2>${refereesHtml(referees, courts)}`;
-  };
+  const text = (name, label, hint = '', type = 'text') => `
+    <label class="field"><span class="field-label">${label}</span>
+      ${type === 'textarea' ? `<textarea name="${name}">${esc(settings[name] || '')}</textarea>` : `<input name="${name}" type="${type}" value="${esc(settings[name] || '')}">`}
+      ${hint ? `<span class="field-hint">${hint}</span>` : ''}</label>`;
 
-  form.addEventListener('input', (e) => {
-    dirty = true;
-    if (e.target.name === 'courtCount') {
-      settings = { ...settings, ...readForm(form, courts) };
-      courts = resizeCourts(settings.courts, e.target.value);
-      drawForm();
-      form.elements.courtCount.focus();
-    }
-    if (e.target.name === 'pointsToWin' || e.target.name === 'gamesPerMatch') {
-      const est = form.querySelector('[data-estimate]');
-      if (est) est.textContent = estimateMinutes(readForm(form, courts));
+  function pkgEditor() {
+    return packages.map((p, i) => `
+      <div class="pkg-edit" data-pkg="${i}">
+        <div class="grid-2">
+          <label class="field"><span class="field-label">Tên gói</span><input data-k="name" value="${esc(p.name)}"></label>
+          <label class="field"><span class="field-label">Mức tài trợ (đồng)</span><input data-k="amount" type="number" inputmode="numeric" min="0" step="500000" value="${esc(p.amount)}"></label>
+        </div>
+        <label class="field"><span class="field-label">Quyền lợi (mỗi dòng một ý)</span><textarea data-k="benefits">${esc((p.benefits || []).join('\n'))}</textarea></label>
+        <div class="row gap">
+          <button type="button" class="btn btn-small btn-ghost" data-pkg-act="up" ${i === 0 ? 'disabled' : ''}>Lên</button>
+          <button type="button" class="btn btn-small btn-ghost" data-pkg-act="down" ${i === packages.length - 1 ? 'disabled' : ''}>Xuống</button>
+          <button type="button" class="btn btn-small btn-ghost" data-pkg-act="remove" style="color:var(--red)">Xoá gói</button>
+        </div>
+      </div>`).join('');
+  }
+
+  function draw() {
+    if (!settings) return;
+    const logo = safeImg(assets.logo);
+    const bg = safeImg(assets.posterBg);
+    el.innerHTML = `
+      <div class="container narrow">
+        <h1>Cài đặt giải</h1>
+        <form class="stack" data-settings>
+          <section class="card stack">
+            <h2>Thông tin giải</h2>
+            ${text('name', 'Tên hiển thị của giải', 'Ví dụ VBN OPEN hoặc VBN CUP. Đổi ở đây là landing, poster và email đổi theo.')}
+            ${text('organizer', 'Đơn vị tổ chức')}
+            ${text('tagline', 'Khẩu hiệu ngắn')}
+            ${text('dateText', 'Thời gian', 'Ví dụ: Chủ nhật 18/01/2027, 7:00')}
+            ${text('venue', 'Địa điểm')}
+            ${text('intro', 'Giới thiệu ngắn trên landing', '', 'textarea')}
+            ${text('hotline', 'Hotline BTC', '', 'tel')}
+            ${text('contactEmail', 'Email liên hệ của giải', 'Hiện ở landing, chân email và làm địa chỉ trả lời thư.', 'email')}
+          </section>
+          <section class="card stack">
+            <h2>Đăng ký</h2>
+            <label class="check"><input type="checkbox" name="registrationOpen" ${settings.registrationOpen ? 'checked' : ''}><span>Mở cổng đăng ký</span></label>
+            <label class="field"><span class="field-label">Newbie đăng ký theo</span>
+              <select name="newbieMode"><option value="single" ${settings.newbieMode === 'single' ? 'selected' : ''}>Cá nhân (mỗi hồ sơ 1 VĐV)</option>
+              <option value="pair" ${settings.newbieMode === 'pair' ? 'selected' : ''}>Đôi (mỗi hồ sơ 2 VĐV)</option></select>
+              <span class="field-hint">Chốt trước khi mở đăng ký. Đổi giữa chừng chỉ áp dụng cho hồ sơ mới.</span></label>
+            ${text('checkinNote', 'Hướng dẫn check-in (hiện ở hồ sơ và email)', '', 'textarea')}
+          </section>
+          <section class="card stack">
+            <h2>Email tự động</h2>
+            ${text('mailEndpoint', 'Địa chỉ Apps Script gửi thư (Web app URL)', 'Dán URL kết thúc bằng /exec sau khi Deploy Apps Script. Xem docs/huong-dan-vbn-open.md.', 'url')}
+            ${text('notifyEmail', 'Email BTC nhận thông báo hồ sơ tài trợ mới', '', 'email')}
+          </section>
+          <section class="card stack">
+            <h2>Logo và poster</h2>
+            <div class="field"><span class="field-label">Logo VBN GROUP</span>
+              <div class="photo-pick"><div class="photo-thumb" style="width:120px;height:80px;background:#fff">${logo ? `<img src="${logo}" alt="" style="object-fit:contain">` : icon('image')}</div>
+                <div class="row gap"><label class="btn btn-small btn-ghost">Tải logo<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-asset="logo" hidden></label>
+                ${logo ? '<button type="button" class="btn btn-small btn-ghost" data-remove="logo">Gỡ</button>' : ''}</div></div>
+              <span class="field-hint">PNG nền trong suốt. Dùng ở thanh trên, landing và poster.</span></div>
+            ${text('posterTagline', 'Dòng chữ trên poster', 'Ví dụ: VẬN ĐỘNG VIÊN CHÍNH THỨC')}
+            <div class="field"><span class="field-label">Nền poster đã duyệt (tuỳ chọn)</span>
+              <div class="row gap"><label class="btn btn-small btn-ghost">Tải nền 1080×1350<input type="file" accept="image/*" data-asset="posterBg" hidden></label>
+              ${bg ? '<button type="button" class="btn btn-small btn-ghost" data-remove="posterBg">Dùng mẫu mặc định</button>' : ''}</div>
+              <span class="field-hint">Khi BTC chốt mẫu, xuất file nền 1080×1350 có sẵn logo, tên giải và chừa ô ảnh: ô 1 VĐV ở giữa (x 260–820, y 392–1092); ô đôi hai bên (x 70–520 và 560–1010, y 420–982). Tên VĐV in phía dưới ô ảnh.</span></div>
+            <canvas class="poster-preview" width="1080" height="1350" data-preview></canvas>
+            <p class="muted small center">Xem trước poster với dữ liệu mẫu.</p>
+          </section>
+          <section class="card stack">
+            <h2>Gói tài trợ</h2>
+            ${text('sponsorIntro', 'Lời giới thiệu trang tài trợ', '', 'textarea')}
+            <div class="stack" data-pkgs>${pkgEditor()}</div>
+            <button type="button" class="btn btn-ghost btn-small" data-pkg-act="add">+ Thêm gói</button>
+            <p class="muted small">Lựa chọn “Tài trợ hiện vật hoặc hình thức khác” luôn có trên form.</p>
+          </section>
+          <div class="sticky-submit"><button class="btn btn-lg btn-block" type="submit">Lưu cài đặt</button></div>
+          ${session.demo ? '<button type="button" class="btn btn-ghost btn-block" data-reset-demo style="color:var(--red)">Xoá toàn bộ dữ liệu demo</button>' : ''}
+        </form>
+      </div>`;
+    drawPreview();
+  }
+
+  async function drawPreview() {
+    const canvas = el.querySelector('[data-preview]');
+    if (!canvas) return;
+    const sample = {
+      category: 'DNN',
+      players: [{ name: 'Nguyễn Văn An', code: 'DNN-0001' }, { name: 'Trần Thị Bình', code: 'DNN-0002' }],
+      playerCodes: ['DNN-0001', 'DNN-0002'],
+    };
+    await renderPoster(canvas, { settings: { ...settings, ...readSimple() }, reg: sample, photos: [], logo: assets.logo, background: assets.posterBg });
+  }
+
+  function readPackages() {
+    const box = el.querySelector('[data-pkgs]');
+    if (!box) return;
+    packages = [...box.querySelectorAll('[data-pkg]')].map((row, i) => ({
+      id: packages[i]?.id || randomId(8),
+      name: row.querySelector('[data-k=name]').value.trim(),
+      amount: Number(row.querySelector('[data-k=amount]').value) || 0,
+      benefits: row.querySelector('[data-k=benefits]').value.split('\n').map((s) => s.trim()).filter(Boolean),
+    }));
+  }
+
+  function readSimple() {
+    const f = el.querySelector('[data-settings]');
+    if (!f) return {};
+    const out = {};
+    ['name', 'organizer', 'tagline', 'dateText', 'venue', 'intro', 'hotline', 'contactEmail', 'checkinNote', 'mailEndpoint', 'notifyEmail', 'posterTagline', 'sponsorIntro']
+      .forEach((k) => { out[k] = f.elements[k].value.trim(); });
+    out.registrationOpen = f.elements.registrationOpen.checked;
+    out.newbieMode = f.elements.newbieMode.value;
+    return out;
+  }
+
+  el.addEventListener('input', () => { dirty = true; });
+  el.addEventListener('change', async (e) => {
+    if (['name', 'posterTagline', 'dateText', 'venue', 'organizer'].includes(e.target.name)) drawPreview();
+    const asset = e.target.dataset.asset;
+    if (!asset || !e.target.files?.[0]) return;
+    try {
+      const file = e.target.files[0];
+      const data = asset === 'logo' ? (await compressLogo(file, 600)).data : await compressPosterBg(file);
+      await saveAsset(asset, data);
+      assets[asset] = data;
+      if (asset === 'logo') window.dispatchEvent(new Event('vbn-logo-changed'));
+      toast('Đã lưu ảnh.');
+      settings = { ...settings, ...readSimple() };
+      readPackages();
+      draw();
+    } catch (err) {
+      toast(err.message, 'error');
     }
   });
-
-  form.addEventListener('click', (e) => {
-    const key = e.target.closest('[data-preset]')?.dataset.preset;
-    if (!key) return;
-    settings = { ...settings, ...readForm(form, courts), ...PRESETS[key].values };
+  el.addEventListener('click', async (e) => {
+    const rem = e.target.closest('[data-remove]')?.dataset.remove;
+    if (rem) {
+      await saveAsset(rem, '');
+      assets[rem] = '';
+      if (rem === 'logo') window.dispatchEvent(new Event('vbn-logo-changed'));
+      settings = { ...settings, ...readSimple() };
+      readPackages();
+      draw();
+      return;
+    }
+    if (e.target.closest('[data-reset-demo]')) {
+      if (window.confirm('Xoá toàn bộ hồ sơ, check-in, tài trợ và cài đặt demo trên trình duyệt này?')) { resetDemo(); toast('Đã xoá dữ liệu demo.'); location.hash = '#/quan-tri'; }
+      return;
+    }
+    const act = e.target.closest('[data-pkg-act]')?.dataset.pkgAct;
+    if (!act) return;
+    readPackages();
+    settings = { ...settings, ...readSimple() };
+    const i = Number(e.target.closest('[data-pkg]')?.dataset.pkg);
+    if (act === 'add') packages.push({ id: randomId(8), name: 'Gói mới', amount: 0, benefits: [] });
+    if (act === 'remove') packages.splice(i, 1);
+    if (act === 'up' && i > 0) [packages[i - 1], packages[i]] = [packages[i], packages[i - 1]];
+    if (act === 'down' && i < packages.length - 1) [packages[i + 1], packages[i]] = [packages[i], packages[i + 1]];
     dirty = true;
-    drawForm();
+    draw();
   });
-
-  form.addEventListener('submit', async (e) => {
+  el.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const next = { ...settings, ...readForm(form, courts) };
-    if (locked) SCORING_FIELDS.forEach((k) => { next[k] = settings[k]; });
-    const ok = await save(() => fs.setDoc(eventDoc(fs), {
-      name: 'Đại chiến CEO 110 – CEO 111',
-      classes: CLASSES,
-      settings: next,
-    }, { merge: true }));
-    if (ok) {
+    readPackages();
+    const patch = { ...readSimple(), sponsorPackages: packages.filter((p) => p.name) };
+    if (!patch.name) { toast('Tên giải không được trống.', 'error'); return; }
+    if (patch.mailEndpoint && !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(patch.mailEndpoint)) {
+      toast('URL Apps Script phải có dạng https://script.google.com/macros/s/…/exec', 'error');
+      return;
+    }
+    try {
+      await saveSettings(patch);
       dirty = false;
-      const btn = form.querySelector('[type=submit]');
-      btn.textContent = 'Đã lưu';
-      setTimeout(() => { btn.textContent = 'Lưu cài đặt'; }, 1500);
+      toast('Đã lưu cài đặt.');
+    } catch (err) {
+      console.error(err);
+      toast(`Chưa lưu được: ${err.message}`, 'error');
     }
   });
 
-  refCard.addEventListener('change', (e) => {
-    const uid = e.target.dataset.referee;
-    if (uid) save(() => fs.updateDoc(fs.doc(fs.db, 'roles', uid), { court: e.target.value || null }));
+  Promise.all([getAsset('logo'), getAsset('posterBg')]).then(([logo, posterBg]) => { assets = { logo, posterBg }; draw(); });
+  return watchSettings((s) => {
+    if (dirty && settings) return; // đang sửa dở thì không ghi đè
+    settings = s;
+    packages = s.sponsorPackages.map((p) => ({ ...p, benefits: [...(p.benefits || [])] }));
+    draw();
   });
-
-  // Luật tính điểm bị khóa khi đã có trận đang đánh hoặc đã xong.
-  fs.getDocs(fs.query(sub(fs, 'matches'), fs.where('status', 'in', ['live', 'done']), fs.limit(1)))
-    .then((snap) => { locked = !snap.empty; if (!dirty) drawForm(); })
-    .catch((err) => console.error(err));
-
-  const unsubs = [
-    watchEvent(fs, (event) => {
-      if (dirty) return;
-      settings = withDefaults(event?.settings);
-      courts = settings.courts;
-      drawForm();
-      drawReferees();
-    }),
-    fs.onSnapshot(fs.query(fs.collection(fs.db, 'roles'), fs.where('role', '==', 'referee')), (snap) => {
-      referees = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      drawReferees();
-    }),
-  ];
-  drawForm();
-  drawReferees();
-  return () => unsubs.forEach((u) => u());
 }

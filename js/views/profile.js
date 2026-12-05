@@ -1,0 +1,169 @@
+import { esc, icon, toast, downloadBlob, safeImg } from '../dom.js';
+import { watchSettings, watchRegistration, getPhoto, savePhoto, getAsset } from '../store.js';
+import { categoryName, REG_STATUS, MAIL_STATUS } from '../core/settings.js';
+import { posterReady } from '../core/registration.js';
+import { renderPoster, posterBlob, posterFilename } from '../core/poster.js';
+import { qrSvg, siteUrl } from '../lib-loader.js';
+import { openCropper } from './cropper.js';
+import { rememberReg } from './my-profiles.js';
+
+export const checkinUrl = (code) => siteUrl(`#/checkin/${code}`);
+
+export function render(el, { params, query }) {
+  const id = params.id;
+  let settings = null;
+  let reg;
+  let loadError = null;
+  const photoData = [];
+  const qrs = {};
+  let posterKey = '';
+  let busyIdx = -1;
+
+  async function loadExtras() {
+    if (!reg) return;
+    await Promise.all(reg.players.map(async (p, i) => {
+      if (reg.photos?.[i] && !photoData[i]) photoData[i] = await getPhoto(reg.id, i);
+      if (!qrs[p.code]) qrs[p.code] = await qrSvg(checkinUrl(p.code)).catch(() => '');
+    }));
+    draw();
+  }
+
+  async function drawPoster() {
+    const canvas = el.querySelector('canvas.poster-preview');
+    if (!canvas || !reg || !posterReady(reg) || !photoData.every(Boolean)) return;
+    const key = JSON.stringify([reg.players.map((p) => p.name), photoData.map((d) => d.length), settings.name, settings.posterTagline]);
+    if (canvas.dataset.key === key) return;
+    canvas.dataset.key = key;
+    const [logo, background] = await Promise.all([getAsset('logo'), getAsset('posterBg')]);
+    await renderPoster(canvas, { settings, reg, photos: photoData, logo, background });
+    posterKey = key;
+  }
+
+  function passHtml(p, i) {
+    const partner = reg.players.length > 1 ? reg.players[1 - i] : null;
+    const ph = safeImg(photoData[i]);
+    return `
+      <article class="player-pass">
+        <div class="pass-top">
+          ${ph ? `<img class="pass-photo" src="${ph}" alt="">` : `<div class="pass-photo" style="display:grid;place-items:center;color:var(--muted)">${icon('user')}</div>`}
+          <div style="min-width:0">
+            <div class="item-title">${esc(p.name)}</div>
+            <div class="pass-code">${esc(p.code)}</div>
+            ${partner ? `<div class="muted small">Đồng đội: ${esc(partner.name)} (${esc(partner.code)})</div>` : ''}
+          </div>
+        </div>
+        ${!reg.photos?.[i] ? `<div style="padding:0 16px 14px">
+          <div class="info small">Chưa có ảnh của VĐV này nên poster chưa tạo được.</div>
+          <label class="btn btn-small" style="margin-top:8px">${busyIdx === i ? 'Đang tải ảnh…' : `${icon('camera')} Tải ảnh lên`}
+            <input type="file" accept="image/*" data-photo="${i}" hidden ${busyIdx >= 0 ? 'disabled' : ''}></label></div>` : ''}
+        <div class="pass-qr">
+          <div class="qr">${qrs[p.code] || ''}</div>
+          <span class="small muted">Mã QR check-in của ${esc(p.name)}</span>
+        </div>
+      </article>`;
+  }
+
+  function draw() {
+    if (loadError) {
+      el.innerHTML = `<div class="container narrow"><div class="card"><p>${esc(loadError)}</p></div></div>`;
+      return;
+    }
+    if (!settings || reg === undefined) { el.innerHTML = '<div class="container narrow"><p class="muted">Đang tải hồ sơ…</p></div>'; return; }
+    if (!reg) {
+      el.innerHTML = `<div class="container narrow"><div class="card stack"><h1>Không tìm thấy hồ sơ</h1>
+        <p class="muted">Đường dẫn có thể đã sai hoặc hồ sơ đã bị BTC xoá. Liên hệ BTC${settings.hotline ? ` ${esc(settings.hotline)}` : ''} để được hỗ trợ.</p>
+        <a class="btn btn-ghost" href="#/">Về trang chủ</a></div></div>`;
+      return;
+    }
+    const confirmed = reg.status === 'confirmed';
+    const ready = posterReady(reg);
+    const mail = reg.mail?.status || 'pending';
+    el.innerHTML = `
+      <div class="container narrow stack">
+        ${query.moi ? `<div class="okbox">${icon('check')} Đăng ký thành công! Lưu lại mã VĐV và kiểm tra email xác nhận.</div>` : ''}
+        ${query['loi-anh'] ? '<div class="note">Hồ sơ và mã VĐV đã được lưu, nhưng ảnh chưa tải lên được. Bấm “Tải ảnh lên” bên dưới để thử lại.</div>' : ''}
+        <section class="status-head">
+          <div class="small" style="opacity:.85">${esc(settings.name)}</div>
+          <h1>${esc(reg.players.map((p) => p.name).join(' & '))}</h1>
+          <div class="row gap">
+            <span class="pill">${esc(categoryName(reg.category))}</span>
+            <span class="pill ${confirmed ? 'pill-ok' : ''}">${icon(confirmed ? 'check' : 'form')} ${esc(REG_STATUS[reg.status] || reg.status)}</span>
+          </div>
+        </section>
+        ${!confirmed ? '<p class="muted small">BTC sẽ duyệt và chuyển hồ sơ sang “Đã xác nhận tham gia”. Trang này tự cập nhật.</p>' : ''}
+
+        ${reg.players.map(passHtml).join('')}
+
+        <section class="card stack">
+          <h2>Poster vận động viên</h2>
+          ${ready ? `
+            <canvas class="poster-preview" width="1080" height="1350" aria-label="Poster VĐV"></canvas>
+            <div class="grid-2">
+              <button class="btn" data-act="download">${icon('download')} Tải poster</button>
+              ${navigator.share ? `<button class="btn btn-ghost" data-act="share">${icon('share')} Chia sẻ (Zalo, Facebook)</button>` : ''}
+            </div>
+            <p class="muted small">Trên iPhone: bấm “Chia sẻ” rồi chọn “Lưu hình ảnh”, hoặc gửi thẳng lên Zalo/Facebook.</p>`
+            : `<p class="muted">Poster sẽ hiện ở đây khi ${reg.players.length > 1 ? 'cả hai VĐV' : 'VĐV'} có ảnh. Nếu ảnh lỗi, BTC vẫn giữ hồ sơ và sẽ hỗ trợ bạn.</p>`}
+        </section>
+
+        <section class="card stack">
+          <h2>Check-in tại sân</h2>
+          <p>${esc(settings.checkinNote)}</p>
+          <p class="muted small">Email xác nhận: ${esc(MAIL_STATUS[mail] || mail)}${reg.mail?.recipients?.length ? ` tới ${esc(reg.mail.recipients.join(', '))}` : ''}. Không thấy thư, hãy kiểm tra mục Spam/Quảng cáo.</p>
+        </section>
+        <p class="center"><a href="#/">← Về trang chủ ${esc(settings.name)}</a></p>
+      </div>`;
+    posterKey = '';
+    if (ready) drawPoster().catch((err) => console.error(err));
+  }
+
+  el.addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (!act) return;
+    const canvas = el.querySelector('canvas.poster-preview');
+    if (!canvas || !posterKey) { toast('Poster đang được tạo, đợi một chút.'); return; }
+    const blob = await posterBlob(canvas);
+    const name = posterFilename(settings, reg);
+    if (act === 'download') downloadBlob(blob, name);
+    if (act === 'share') {
+      const file = new File([blob], name, { type: 'image/jpeg' });
+      try {
+        if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: settings.name });
+        else downloadBlob(blob, name);
+      } catch { /* người dùng huỷ chia sẻ */ }
+    }
+  });
+
+  el.addEventListener('change', async (e) => {
+    const t = e.target;
+    if (t.dataset.photo === undefined) return;
+    const idx = Number(t.dataset.photo);
+    const file = t.files?.[0];
+    if (!file) return;
+    try {
+      const data = await openCropper(file, `Ảnh ${reg.players[idx].name}`);
+      if (!data) return;
+      busyIdx = idx;
+      draw();
+      await savePhoto(reg.id, idx, data);
+      photoData[idx] = data;
+      toast('Đã tải ảnh lên.');
+    } catch (err) {
+      console.error(err);
+      toast(err.code === 'permission-denied' ? 'Ảnh đã có. Liên hệ BTC nếu muốn đổi ảnh.' : 'Chưa tải được ảnh. Thử lại.', 'error');
+    } finally {
+      busyIdx = -1;
+      draw();
+    }
+  });
+
+  const stopSettings = watchSettings((s) => { settings = s; draw(); });
+  const stopReg = watchRegistration(id, (r, err) => {
+    if (err) { loadError = 'Chưa tải được hồ sơ. Kiểm tra mạng rồi tải lại trang.'; draw(); return; }
+    reg = r;
+    if (reg) rememberReg(reg);
+    draw();
+    loadExtras();
+  });
+  return () => { stopSettings(); stopReg(); };
+}

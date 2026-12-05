@@ -1,73 +1,100 @@
-// Cài đặt giải: giá trị mặc định, ba mẫu luật dựng sẵn, và ước tính thời lượng trận.
+// Cài đặt của giải: giá trị mặc định và hàm ghép với cài đặt BTC đã lưu. Hàm thuần, không đụng Firebase.
 
-export const DEFAULT_SETTINGS = {
-  scoringMode: 'rally',
-  pointsToWin: 11,
-  winBy: 2,
-  pointCap: 15,
-  gamesPerMatch: 1,
-  rallyWinOnServeOnly: false,
-  timeoutsPerGame: 2,
-  courts: [
-    { id: 'san-1', name: 'Sân 1' },
-    { id: 'san-2', name: 'Sân 2' },
-  ],
-  startTime: '08:00',
-  endTime: '12:00',
-  breakMinutes: 10,
-  minutesPerMatch: null,
-  classPoints: { pool: 2, semi: 3, final: 5, clash: 5 },
-  stages: { warmup: true, pool: true, playoff: true, clash: false },
+export const CATEGORY_IDS = ['DN', 'DNN', 'NB'];
+
+export const CATEGORY_BASE = {
+  DN: { id: 'DN', name: 'Đôi nam', short: 'Đôi nam', size: 2, desc: 'Hai VĐV nam thi đấu cặp.' },
+  DNN: { id: 'DNN', name: 'Đôi nam nữ', short: 'Đôi nam nữ', size: 2, desc: 'Một VĐV nam và một VĐV nữ thi đấu cặp.' },
+  NB: { id: 'NB', name: 'Newbie', short: 'Newbie', size: 1, desc: 'Dành cho người mới chơi pickleball.' },
 };
 
-// Các trường quyết định cách tính điểm; bị khóa khi giải đã có trận bắt đầu.
-export const SCORING_FIELDS = [
-  'scoringMode', 'pointsToWin', 'winBy', 'pointCap', 'gamesPerMatch', 'rallyWinOnServeOnly', 'timeoutsPerGame',
+export const REG_STATUS = {
+  received: 'Đã nhận đăng ký',
+  confirmed: 'Đã xác nhận tham gia',
+};
+
+export const SPONSOR_STATUS = {
+  received: 'Đã tiếp nhận',
+  contacted: 'Đã liên hệ',
+  confirmed: 'Đã xác nhận tài trợ',
+  declined: 'Không tiếp tục',
+};
+
+export const MAIL_STATUS = {
+  pending: 'Đang chờ gửi',
+  sent: 'Đã gửi',
+  error: 'Gửi lỗi',
+  partial: 'Gửi được một phần',
+  none: 'Không có email',
+};
+
+// Mã gói đặc biệt cho tài trợ hiện vật hoặc hình thức khác.
+export const OTHER_PACKAGE = 'other';
+
+export const DEFAULT_PACKAGES = [
+  { id: 'main', name: 'Nhà tài trợ chính', amount: 50000000, benefits: [
+    'Logo lớn nhất, vị trí trung tâm trên backdrop, poster và landing page',
+    'Đồng đứng tên giải trên truyền thông',
+    'Phát biểu và trao giải tại lễ bế mạc',
+    'Gian hàng trải nghiệm tại sân',
+  ] },
+  { id: 'diamond', name: 'Kim cương', amount: 20000000, benefits: [
+    'Logo cỡ lớn trên backdrop, poster và landing page',
+    'Trao giải một hạng mục',
+    'Gian hàng tại sân',
+  ] },
+  { id: 'gold', name: 'Vàng', amount: 10000000, benefits: [
+    'Logo cỡ vừa trên backdrop và landing page',
+    'Cảm ơn trên fanpage của giải',
+  ] },
+  { id: 'silver', name: 'Bạc', amount: 5000000, benefits: [
+    'Logo trên landing page và bài tổng kết',
+    'Cảm ơn trên fanpage của giải',
+  ] },
+  { id: 'partner', name: 'Đồng hành', amount: 3000000, benefits: [
+    'Tên/logo trong danh sách đồng hành trên landing page',
+  ] },
 ];
 
-export const PRESETS = {
-  beginner: {
-    label: 'Người mới (khuyên dùng)',
-    desc: 'Mỗi pha một điểm, 1 ván tới 11, hơn 2 điểm, tối đa 15.',
-    values: { scoringMode: 'rally', pointsToWin: 11, winBy: 2, pointCap: 15, gamesPerMatch: 1, rallyWinOnServeOnly: false, timeoutsPerGame: 2 },
-  },
-  standard: {
-    label: 'Chuẩn giải đấu',
-    desc: 'Chỉ đội giao được điểm, tới 11, hơn 2 điểm, thắng 2 trong 3 ván.',
-    values: { scoringMode: 'sideout', pointsToWin: 11, winBy: 2, pointCap: null, gamesPerMatch: 3, rallyWinOnServeOnly: false, timeoutsPerGame: 2 },
-  },
-  quick: {
-    label: 'Chơi nhanh',
-    desc: 'Mỗi pha một điểm, 1 ván, ai chạm 11 trước thắng.',
-    values: { scoringMode: 'rally', pointsToWin: 11, winBy: 1, pointCap: 11, gamesPerMatch: 1, rallyWinOnServeOnly: false, timeoutsPerGame: 1 },
-  },
+export const DEFAULT_SETTINGS = {
+  name: 'VBN OPEN',
+  organizer: 'VBN GROUP',
+  tagline: 'Giải Pickleball mở rộng',
+  dateText: '',
+  venue: '',
+  intro: 'Sân chơi pickleball dành cho cộng đồng: thi đấu hết mình, kết nối và lan toả tinh thần thể thao.',
+  registrationOpen: true,
+  newbieMode: 'single', // 'single' = đăng ký cá nhân, 'pair' = đăng ký theo đôi
+  hotline: '',
+  contactEmail: '',
+  notifyEmail: '',
+  mailEndpoint: 'https://script.google.com/macros/s/AKfycbwKAToTX-p_YPJ8HPbuoY_3AIdaji6WpWvV02QbPpsrzjjUS6fKeecxm-JVch7GEyu5/exec',
+  checkinNote: 'Đến bàn check-in của BTC trước giờ thi đấu, mở email hoặc trang hồ sơ và đưa mã QR cá nhân cho nhân sự quét. Mỗi VĐV check-in riêng.',
+  posterTagline: 'VẬN ĐỘNG VIÊN CHÍNH THỨC',
+  sponsorPackages: DEFAULT_PACKAGES,
+  sponsorIntro: 'Đồng hành cùng giải để đưa thương hiệu đến cộng đồng pickleball. Mức tài trợ và quyền lợi dưới đây là dự kiến, BTC sẽ trao đổi chi tiết khi liên hệ.',
 };
 
-// Ước tính phút mỗi trận: khoảng 1 phút mỗi điểm thắng ván cộng 1 phút chuẩn bị;
-// thắng 2 trong 3 ván tính trung bình 2,5 ván.
-export function estimateMinutes({ pointsToWin, gamesPerMatch }) {
-  const perGame = Number(pointsToWin) + 1;
-  const games = Number(gamesPerMatch) >= 3 ? 2.5 : 1;
-  return Math.ceil(perGame * games);
-}
-
-export function minutesPerMatch(settings) {
-  return settings.minutesPerMatch || estimateMinutes(settings);
-}
-
-// Gộp cài đặt đã lưu với mặc định, để trường mới thêm sau này vẫn có giá trị.
 export function withDefaults(saved = {}) {
-  return {
-    ...DEFAULT_SETTINGS,
-    ...saved,
-    classPoints: { ...DEFAULT_SETTINGS.classPoints, ...(saved.classPoints || {}) },
-    stages: { ...DEFAULT_SETTINGS.stages, ...(saved.stages || {}) },
-    courts: saved.courts?.length ? saved.courts : DEFAULT_SETTINGS.courts,
-  };
+  const s = { ...DEFAULT_SETTINGS, ...(saved || {}) };
+  if (!Array.isArray(s.sponsorPackages) || !s.sponsorPackages.length) s.sponsorPackages = DEFAULT_PACKAGES;
+  if (!['single', 'pair'].includes(s.newbieMode)) s.newbieMode = 'single';
+  return s;
 }
 
-// Đổi số sân: giữ tên các sân cũ, thêm "Sân N" cho sân mới.
-export function resizeCourts(courts, count) {
-  const n = Math.max(1, Math.min(20, Math.round(Number(count)) || 1));
-  return Array.from({ length: n }, (_, i) => courts[i] || { id: `san-${i + 1}`, name: `Sân ${i + 1}` });
+// Thông tin hạng mục theo cài đặt hiện tại (Newbie có thể là cá nhân hoặc đôi).
+export function category(id, settings = DEFAULT_SETTINGS) {
+  const base = CATEGORY_BASE[id];
+  if (!base) return null;
+  if (id === 'NB') return { ...base, size: settings.newbieMode === 'pair' ? 2 : 1 };
+  return base;
+}
+
+export const categories = (settings) => CATEGORY_IDS.map((id) => category(id, settings));
+
+export const categoryName = (id) => CATEGORY_BASE[id]?.name || id;
+
+export function packageLabel(settings, id) {
+  if (id === OTHER_PACKAGE) return 'Tài trợ hiện vật hoặc hình thức khác';
+  return settings.sponsorPackages.find((p) => p.id === id)?.name || id || '';
 }

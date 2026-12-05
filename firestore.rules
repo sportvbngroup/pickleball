@@ -1,8 +1,9 @@
 rules_version = '2';
 
-// Luật phân quyền cho website Pickleball CEO 110 – CEO 111.
-// Khách: chỉ đọc. Trọng tài: chỉ ghi điểm trận ở sân được phân. Ban tổ chức: ghi mọi thứ.
-// Dán toàn bộ file này vào Firebase Console > Firestore Database > Rules rồi bấm Publish.
+// Luật phân quyền cho website VBN OPEN (Firestore).
+// Khách: đăng ký VĐV/nhà tài trợ, mở hồ sơ bằng đường dẫn riêng. Nhân sự check-in: tra cứu và check-in.
+// Quản trị viên: toàn quyền. Dán toàn bộ file này vào Firebase Console > Firestore Database > Rules rồi bấm Publish.
+// Apps Script gửi thư dùng quyền chủ dự án (OAuth) nên không đi qua các luật này.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -17,14 +18,14 @@ service cloud.firestore {
     function rolePath() {
       return /databases/$(database)/documents/roles/$(request.auth.uid);
     }
-    function hasRole(role) {
-      return signedIn() && exists(rolePath()) && get(rolePath()).data.role == role;
+    function hasRole(r) {
+      return signedIn() && exists(rolePath()) && get(rolePath()).data.role == r;
     }
     function isAdmin() {
       return isFirstAdmin() || hasRole('admin');
     }
-    function isRefereeOfCourt(court) {
-      return hasRole('referee') && court != null && get(rolePath()).data.court == court;
+    function isStaff() {
+      return isAdmin() || hasRole('checkin');
     }
 
     match /roles/{uid} {
@@ -39,54 +40,150 @@ service cloud.firestore {
     }
 
     match /events/{eventId} {
+      function evPath() {
+        return /databases/$(database)/documents/events/$(eventId);
+      }
+      function regPath(rid) {
+        return /databases/$(database)/documents/events/$(eventId)/registrations/$(rid);
+      }
+      function counterPath(cat) {
+        return /databases/$(database)/documents/events/$(eventId)/counters/$(cat);
+      }
+      function sponsorPath(sid) {
+        return /databases/$(database)/documents/events/$(eventId)/sponsors/$(sid);
+      }
+      function logoPath(sid) {
+        return /databases/$(database)/documents/events/$(eventId)/sponsorLogos/$(sid);
+      }
+      function regOpen() {
+        return !exists(evPath()) || get(evPath()).data.get('settings', {}).get('registrationOpen', true) != false;
+      }
+      // Bộ đếm chỉ tăng khi cùng lúc tạo một hồ sơ mới đúng hạng mục.
+      function newRegFor(cat, rid) {
+        return rid is string
+          && !exists(regPath(rid))
+          && existsAfter(regPath(rid))
+          && getAfter(regPath(rid)).data.category == cat;
+      }
+      function validPlayer(pl) {
+        return pl.keys().hasOnly(['name', 'phone', 'email', 'code'])
+          && pl.name is string && pl.name.size() >= 2 && pl.name.size() <= 40
+          && pl.phone is string && pl.phone.size() >= 10 && pl.phone.size() <= 12
+          && pl.email is string && pl.email.size() <= 120
+          && pl.code is string;
+      }
+      function validNewReg(rid) {
+        let d = request.resource.data;
+        let n = d.players.size();
+        return d.keys().hasOnly(['id', 'category', 'players', 'playerCodes', 'status', 'createdAt', 'mail', 'photos', 'dedupeKeys'])
+          && d.id == rid
+          && d.category in ['DN', 'DNN', 'NB']
+          && n >= 1 && n <= 2
+          && (d.category == 'NB' || n == 2)
+          && d.playerCodes.size() == n && d.photos.size() == n
+          && d.playerCodes[0] == d.players[0].code
+          && d.playerCodes[0].matches(d.category + '-[0-9]{4}')
+          && validPlayer(d.players[0])
+          && (n == 1 || (validPlayer(d.players[1]) && d.playerCodes[1] == d.players[1].code))
+          && d.status == 'received'
+          && d.mail.keys().hasOnly(['status']) && d.mail.status == 'pending'
+          && d.createdAt == request.time
+          && d.dedupeKeys.size() <= 4
+          && getAfter(counterPath(d.category)).data.lastReg == rid;
+      }
+
       allow read: if true;
       allow write: if isAdmin();
 
-      match /players/{id} {
-        allow read: if true;
-        allow write: if isAdmin();
-      }
-      match /teams/{id} {
+      match /assets/{name} {
         allow read: if true;
         allow write: if isAdmin();
       }
 
-      // Trọng tài chỉ ghi trận ở sân mình được phân, và chỉ trận chưa ai giữ hoặc do chính mình giữ.
-      match /matches/{matchId} {
-        allow read: if true;
-        allow create, delete: if isAdmin();
+      match /counters/{cat} {
+        allow get: if true;
+        allow list, delete: if isAdmin();
+        allow create: if cat in ['DN', 'DNN', 'NB']
+          && request.resource.data.keys().hasOnly(['next', 'lastReg'])
+          && request.resource.data.next in [2, 3]
+          && newRegFor(cat, request.resource.data.lastReg);
         allow update: if isAdmin()
-          || (isRefereeOfCourt(resource.data.court)
-              && request.resource.data.court == resource.data.court
-              && (resource.data.get('refereeUid', null) == null || resource.data.refereeUid == request.auth.uid)
-              && request.resource.data.refereeUid == request.auth.uid
-              && request.resource.data.diff(resource.data).affectedKeys()
-                   .hasOnly(['score', 'status', 'games', 'winner', 'refereeUid', 'rallyCount', 'updatedAt',
-                             'firstServer', 'startedAt', 'walkoverReason']));
-
-        // Nhật ký từng pha: chỉ thêm, không sửa. Hoàn tác cũng là một dòng nhật ký.
-        match /rallies/{seq} {
-          allow read: if true;
-          allow create: if isAdmin()
-            || (isRefereeOfCourt(get(/databases/$(database)/documents/events/$(eventId)/matches/$(matchId)).data.court)
-                && get(/databases/$(database)/documents/events/$(eventId)/matches/$(matchId)).data.refereeUid == request.auth.uid
-                && request.resource.data.by == request.auth.uid);
-          allow update, delete: if isAdmin();
-        }
+          || (request.resource.data.keys().hasOnly(['next', 'lastReg'])
+              && (request.resource.data.next == resource.data.next + 1 || request.resource.data.next == resource.data.next + 2)
+              && newRegFor(cat, request.resource.data.lastReg));
       }
 
-      // Bình chọn: chỉ khi cổng đang mở, mỗi tài khoản một phiếu (chỉ tạo, không sửa),
-      // không bầu cho chính mình. Người bầu chỉ đọc được phiếu của mình; ban tổ chức đọc tất cả để đếm.
-      match /votes/{uid} {
-        allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      // Khoá chống trùng SĐT/email trong cùng hạng mục (mã băm, không chứa dữ liệu cá nhân).
+      match /dedupe/{key} {
+        allow get: if true;
+        allow list, update, delete: if isAdmin();
+        allow create: if request.resource.data.keys().hasOnly(['at', 'cat'])
+          && request.resource.data.at == request.time;
+      }
+
+      match /registrations/{rid} {
+        allow get: if true; // mã hồ sơ ngẫu nhiên, chỉ người có đường dẫn mới mở được
+        allow list: if isStaff();
+        allow create: if regOpen() && validNewReg(rid);
+        allow update: if isAdmin()
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photos'])
+              && request.resource.data.photos is list
+              && request.resource.data.photos.size() == resource.data.players.size());
         allow delete: if isAdmin();
-        allow create: if signedIn() && request.auth.uid == uid
-          && get(/databases/$(database)/documents/events/$(eventId)).data.get('voting', {}).get('status', 'closed') == 'open'
-          && request.resource.data.keys().hasOnly(['mvp', 'fairplay', 'voterPlayerId', 'voterName', 'at'])
-          && request.resource.data.mvp is string
-          && request.resource.data.fairplay is string
-          && request.resource.data.mvp != request.resource.data.voterPlayerId
-          && request.resource.data.fairplay != request.resource.data.voterPlayerId;
+      }
+
+      // Ảnh VĐV: người đăng ký chỉ thêm ảnh còn thiếu; quản trị viên thay/xoá.
+      match /photos/{pid} {
+        allow get: if true;
+        allow list: if isStaff();
+        allow create: if request.resource.data.keys().hasOnly(['regId', 'idx', 'data', 'at'])
+          && request.resource.data.data is string
+          && request.resource.data.data.size() < 600000
+          && request.resource.data.idx is int
+          && pid == request.resource.data.regId + '_' + string(request.resource.data.idx)
+          && exists(regPath(request.resource.data.regId));
+        allow update, delete: if isAdmin();
+      }
+
+      // Mỗi VĐV một lượt check-in; chỉ quản trị viên sửa/xoá lượt nhầm.
+      match /checkins/{code} {
+        allow read: if isStaff();
+        allow create: if isStaff()
+          && request.resource.data.keys().hasOnly(['code', 'regId', 'name', 'at', 'by', 'byName'])
+          && request.resource.data.code == code
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.at == request.time;
+        allow update, delete: if isAdmin();
+      }
+
+      match /sponsors/{sid} {
+        allow get: if true;
+        allow list, delete: if isAdmin();
+        allow create: if request.resource.data.keys().hasOnly(['id', 'company', 'contact', 'phone', 'email', 'packageId', 'packageName', 'amount', 'note', 'hasLogo', 'status', 'adminNote', 'createdAt', 'mail'])
+          && request.resource.data.id == sid
+          && request.resource.data.status == 'received'
+          && request.resource.data.hasLogo == false
+          && request.resource.data.adminNote == ''
+          && request.resource.data.mail.keys().hasOnly(['status']) && request.resource.data.mail.status == 'pending'
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.company is string && request.resource.data.company.size() <= 120
+          && request.resource.data.contact is string && request.resource.data.contact.size() <= 60
+          && request.resource.data.phone is string && request.resource.data.phone.size() <= 12
+          && request.resource.data.email is string && request.resource.data.email.size() <= 120
+          && request.resource.data.note is string && request.resource.data.note.size() <= 1500;
+        allow update: if isAdmin()
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hasLogo'])
+              && request.resource.data.hasLogo == true
+              && exists(logoPath(sid)));
+      }
+
+      match /sponsorLogos/{sid} {
+        allow read: if isAdmin();
+        allow create: if exists(sponsorPath(sid))
+          && request.resource.data.keys().hasOnly(['data', 'name', 'type', 'at'])
+          && request.resource.data.data is string
+          && request.resource.data.data.size() < 950000;
+        allow update, delete: if isAdmin();
       }
     }
   }

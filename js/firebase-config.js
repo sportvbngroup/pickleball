@@ -1,7 +1,6 @@
-// Cấu hình dự án Firebase. Dán đoạn "firebaseConfig" lấy từ Firebase Console vào đây
-// (xem docs/pickleball-huong-dan.md). Đoạn này là công khai theo thiết kế của Firebase;
-// quyền ghi dữ liệu được bảo vệ bởi firestore.rules, không phải bởi việc giấu cấu hình.
-// Để null thì website chạy ở chế độ xem thử: xem được giao diện, chưa đăng nhập hay lưu dữ liệu.
+// Cấu hình dự án Firebase (giữ nguyên dự án của website cũ). Đoạn này công khai theo thiết kế của Firebase;
+// quyền đọc/ghi được bảo vệ bởi firestore.rules, không phải bởi việc giấu cấu hình.
+// Để null thì website chạy ở chế độ demo: dữ liệu lưu trên trình duyệt, không gửi lên máy chủ.
 export const firebaseConfig = {
   apiKey: 'AIzaSyCTAWpr1KQLv-4HWygU1abY7p0wESYD9kg',
   authDomain: 'dai-chien-ceo-pickleball.firebaseapp.com',
@@ -11,5 +10,8 @@ export const firebaseConfig = {
   appId: '1:863991892332:web:118a8e211242e52b33cb49',
 };
 
-// Tài khoản Google luôn là ban tổ chức (admin). Phải trùng với email trong firestore.rules.
+// Tài khoản Google luôn là quản trị viên. Phải trùng với email trong firestore.rules và Apps Script.
 export const ADMIN_EMAIL = 'tcaoadm@gmail.com';
+
+// Mã giải trong Firestore. Đổi mã này khi tổ chức mùa giải mới để dữ liệu cũ vẫn giữ nguyên.
+export const EVENT_ID = 'vbn-open';
