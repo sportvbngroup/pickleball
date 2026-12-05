@@ -96,10 +96,23 @@ export async function initFirebase() {
 
 async function resolveRole(user) {
   if (user.email === ADMIN_EMAIL && user.emailVerified) return 'admin';
-  const { doc, getDoc, setDoc, serverTimestamp } = fb.fsMod;
+  const { doc, getDoc, setDoc, deleteDoc, serverTimestamp } = fb.fsMod;
   try {
     const snap = await getDoc(doc(fb.db, 'roles', user.uid));
     if (snap.exists() && ['admin', 'checkin'].includes(snap.data().role)) return snap.data().role;
+    // Gmail đã được BTC thêm trước: tự nhận quyền ở lần đăng nhập đầu tiên.
+    if (!snap.exists() && user.email && user.emailVerified && !isAccountEmail(user.email)) {
+      const email = user.email.toLowerCase();
+      const inv = await getDoc(doc(fb.db, 'roleInvites', email)).catch(() => null);
+      const role = inv?.exists() ? inv.data().role : null;
+      if (['admin', 'checkin'].includes(role)) {
+        await setDoc(doc(fb.db, 'roles', user.uid), {
+          role, email, name: user.displayName || inv.data().name || email, createdVia: 'gmail-invite', invitedBy: inv.data().invitedBy || null,
+        });
+        await deleteDoc(doc(fb.db, 'pendingRoles', user.uid)).catch(() => {});
+        return role;
+      }
+    }
     if (!snap.exists()) {
       await setDoc(doc(fb.db, 'pendingRoles', user.uid), {
         email: user.email,

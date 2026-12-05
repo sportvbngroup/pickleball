@@ -530,9 +530,31 @@ export async function setRole(uid, data) {
   await fs.deleteDoc(fs.doc(fs.db, 'pendingRoles', uid)).catch(() => {});
 }
 
-export async function removeRole(uid) {
+// Thu hồi quyền: xoá luôn lời mời Gmail để đăng nhập lại không tự có quyền.
+export async function removeRole(uid, email) {
   const fs = await fsReady();
   await fs.deleteDoc(fs.doc(fs.db, 'roles', uid));
+  if (email) await fs.deleteDoc(fs.doc(fs.db, 'roleInvites', String(email).toLowerCase())).catch(() => {});
+}
+
+// Thêm quản trị viên/nhân sự check-in bằng Gmail: người đó đăng nhập Google là có quyền.
+export function watchInvites(cb) {
+  if (session.demo) { setTimeout(() => cb([]), 0); return () => {}; }
+  return lazyWatch(async () => {
+    const fs = await fsReady();
+    return fs.onSnapshot(fs.collection(fs.db, 'roleInvites'), (snap) => cb(snap.docs.map(withId)), (err) => console.error(err));
+  });
+}
+
+export async function addInvite(email, role, name = '') {
+  const fs = await fsReady();
+  const e = String(email).trim().toLowerCase();
+  await fs.setDoc(fs.doc(fs.db, 'roleInvites', e), { email: e, role, name, invitedBy: session.user?.uid || null, at: fs.serverTimestamp() });
+}
+
+export async function removeInvite(email) {
+  const fs = await fsReady();
+  await fs.deleteDoc(fs.doc(fs.db, 'roleInvites', String(email).toLowerCase()));
 }
 
 export async function dismissPending(uid) {

@@ -1,4 +1,5 @@
 import { signInWithAccount, session } from '../firebase.js';
+import { installCardHtml, bindInstall } from './install-card.js';
 
 // Đăng nhập cho BTC và nhân sự check-in.
 export function render(el) {
@@ -26,11 +27,13 @@ export function render(el) {
         </section>
         ${session.demo ? '' : `<section class="card stack">
           <h2>Tài khoản Google</h2>
-          <p class="muted small">Quản trị viên chính và tài khoản Google đã được cấp quyền đăng nhập ở đây. Lần đầu đăng nhập, bạn nằm trong danh sách chờ duyệt.</p>
+          <p class="muted small">Quản trị viên và nhân sự check-in có Gmail đã được BTC thêm vào thì đăng nhập ở đây, đúng Gmail đó. Gmail chưa được thêm sẽ nằm trong danh sách chờ duyệt.</p>
           <button class="btn btn-ghost btn-block" data-action="sign-in">Đăng nhập bằng Google</button>
         </section>`}
       </div>
+      ${installCardHtml()}
     </div>`;
+  bindInstall(el);
 
   el.addEventListener('submit', async (e) => {
     const f = e.target;

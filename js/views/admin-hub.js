@@ -4,6 +4,7 @@ import { watchRegistrations, watchCheckins, watchSponsors, watchSettings } from 
 import { computeStats } from '../core/stats.js';
 import { CATEGORY_IDS, categoryName } from '../core/settings.js';
 import * as login from './login.js';
+import { installCardHtml, bindInstall } from './install-card.js';
 
 export function render(el, ctx) {
   if (!session.ready) { el.innerHTML = '<div class="container"><p class="muted">Đang kết nối…</p></div>'; return null; }
@@ -50,10 +51,12 @@ export function render(el, ctx) {
           <a class="hub-link" href="#/tai-khoan">${icon('shield')}Tài khoản<small>Quản trị viên, nhân sự check-in</small></a>
           ${session.demo ? `<a class="hub-link" href="#/hop-thu">${icon('mail')}Hộp thư demo<small>Xem email đã giả lập gửi</small></a>` : ''}` : ''}
         </div>
+        ${installCardHtml()}
       </div>`;
   }
 
   const stops = [
+    bindInstall(el),
     watchSettings((s) => { settings = s; draw(); }),
     watchRegistrations((r) => { regs = r; draw(); }),
     watchCheckins((c) => { checkins = c; draw(); }),

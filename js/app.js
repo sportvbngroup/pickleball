@@ -150,3 +150,10 @@ renderChrome();
 renderView();
 initFirebase().then(renderLogo);
 window.addEventListener('vbn-logo-changed', renderLogo);
+
+// Android/Chrome: giữ lời mời cài app để nút "Cài app" dùng được.
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  window.__installPrompt = e;
+  window.dispatchEvent(new Event('vbn-install-ready'));
+});

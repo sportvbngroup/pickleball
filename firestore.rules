@@ -28,8 +28,26 @@ service cloud.firestore {
       return isAdmin() || hasRole('checkin');
     }
 
+    function myInvitePath() {
+      return /databases/$(database)/documents/roleInvites/$(request.auth.token.email.lower());
+    }
+
     match /roles/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if isAdmin();
+      // Gmail đã được BTC thêm (roleInvites) tự nhận đúng quyền được mời ở lần đăng nhập đầu.
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && exists(myInvitePath())
+        && get(myInvitePath()).data.role == request.resource.data.role
+        && request.resource.data.role in ['admin', 'checkin']
+        && request.resource.data.keys().hasOnly(['role', 'email', 'name', 'createdVia', 'invitedBy']);
+    }
+
+    // Danh sách Gmail được BTC thêm làm quản trị viên / nhân sự check-in (mã = email viết thường).
+    match /roleInvites/{email} {
+      allow read: if isAdmin()
+        || (signedIn() && request.auth.token.email != null && request.auth.token.email.lower() == email);
       allow write: if isAdmin();
     }
 

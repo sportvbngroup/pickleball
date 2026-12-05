@@ -49,9 +49,8 @@ code { background: var(--surface-2); padding: 0 .3em; border-radius: 4px; }
 .topbar {
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; gap: 12px;
-  height: 56px; padding: 0 16px;
+  height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
   background: var(--red); color: #fff;
-  padding-top: env(safe-area-inset-top);
   box-shadow: 0 1px 0 rgba(0,0,0,.08);
 }
 .brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 800; font-size: 1.1rem; letter-spacing: .02em; min-width: 0; }
@@ -87,7 +86,7 @@ code { background: var(--surface-2); padding: 0 .3em; border-radius: 4px; }
 @media (min-width: 900px) {
   body { padding-bottom: 0; }
   .tabbar { display: none; }
-  .topbar { height: 64px; padding: 0 24px; }
+  .topbar { height: calc(64px + env(safe-area-inset-top)); padding-left: 24px; padding-right: 24px; }
   .topnav { display: flex; gap: 4px; margin-left: 24px; }
   .topnav .tab { flex-direction: row; gap: 6px; color: rgba(255,255,255,.85); font-size: .92rem; padding: 8px 12px; border-radius: 10px; }
   .topnav .tab .ic { width: 18px; height: 18px; }
@@ -318,3 +317,7 @@ input[aria-invalid="true"] { border-color: var(--red); }
   .topbar, .tabbar, .banner, .no-print { display: none !important; }
   body { padding: 0; }
 }
+
+.install-card { display: flex; gap: 14px; align-items: flex-start; }
+.install-card img { width: 56px; height: 56px; border-radius: 14px; border: 1px solid var(--line); flex: none; }
+.install-card ol { margin: 6px 0 0; padding-left: 18px; font-size: .9rem; }
