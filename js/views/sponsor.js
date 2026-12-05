@@ -1,6 +1,6 @@
 import { esc, icon, fmtMoney, toast, safeImg } from '../dom.js';
 import { watchSettings, submitSponsor, saveSponsorLogo, requestMail, getSponsor, StoreError } from '../store.js';
-import { OTHER_PACKAGE } from '../core/settings.js';
+import { OTHER_PACKAGE, packageFull } from '../core/settings.js';
 import { isValidEmail, isValidPhone, normalizeEmail, normalizePhone, normalizeName, randomId } from '../core/registration.js';
 import { compressLogo } from '../core/image.js';
 
@@ -40,13 +40,17 @@ export function render(el, { query }) {
 
   function pkgCards(s) {
     const all = [...s.sponsorPackages, { id: OTHER_PACKAGE, name: 'Tài trợ hiện vật hoặc hình thức khác', amount: 0, benefits: ['Sản phẩm, dịch vụ, quà tặng, nước uống, giải thưởng… Mô tả đề xuất của bạn ở ô ghi chú.'] }];
-    return all.map((p, i) => `
-      <label class="pkg ${i === 0 ? 'pkg-main' : ''} ${draft.packageId === p.id ? 'selected' : ''}">
-        <input type="radio" name="packageId" value="${esc(p.id)}" ${draft.packageId === p.id ? 'checked' : ''}>
+    return all.map((p, i) => {
+      const full = packageFull(s, p);
+      return `
+      <label class="pkg ${i === 0 ? 'pkg-main' : ''} ${full ? 'pkg-full' : ''} ${draft.packageId === p.id ? 'selected' : ''}">
+        <input type="radio" name="packageId" value="${esc(p.id)}" ${draft.packageId === p.id ? 'checked' : ''} ${full ? 'disabled' : ''}>
         <span class="pkg-name">${esc(p.name)}</span>
-        <span class="pkg-amount">${p.id === OTHER_PACKAGE ? 'Linh hoạt' : esc(fmtMoney(p.amount))}</span>
+        ${full ? `<span class="pill pill-ok">${icon('check')} Đã có nhà tài trợ</span>`
+    : `<span class="pkg-amount">${p.id === OTHER_PACKAGE ? 'Linh hoạt' : esc(fmtMoney(p.amount))}</span>`}
         <ul>${(p.benefits || []).map((b) => `<li>${esc(b)}</li>`).join('')}</ul>
-      </label>`).join('');
+      </label>`;
+    }).join('');
   }
 
   function field(name, label, type = 'text', extra = '', hint = '') {
@@ -176,6 +180,8 @@ export function render(el, { query }) {
   return watchSettings((s) => {
     const first = !settings;
     settings = s;
+    const chosen = s.sponsorPackages.find((p) => p.id === draft.packageId);
+    if (chosen && packageFull(s, chosen)) { draft.packageId = ''; showForm = false; }
     if (first) draw();
   });
 }

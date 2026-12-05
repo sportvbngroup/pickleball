@@ -122,3 +122,19 @@ export async function compressPosterBg(file) {
   while (data.length > 900000 && q > 0.4) { q -= 0.1; data = canvas.toDataURL('image/jpeg', q); }
   return data;
 }
+
+// Thu nhỏ một ảnh data URL (logo nhà tài trợ hiển thị công khai). SVG giữ nguyên.
+export async function shrinkDataUrl(dataUrl, maxSide = 480) {
+  if (!dataUrl || dataUrl.startsWith('data:image/svg+xml')) return dataUrl;
+  const img = await loadImage(dataUrl);
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  const ratio = Math.min(1, maxSide / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * ratio);
+  canvas.height = Math.round(h * ratio);
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  let out = canvas.toDataURL('image/png');
+  if (out.length > 250000) out = canvas.toDataURL('image/webp', 0.9);
+  return out;
+}

@@ -147,15 +147,16 @@ function drawRibbon(ctx, text, cy) {
   ctx.textBaseline = 'alphabetic';
 }
 
-export async function renderPoster(canvas, { settings, reg, photos = [], logo = '', background = '' }) {
+export async function renderPoster(canvas, { settings, reg, photos = [], logo = '', background = '', sponsorLogo = '' }) {
   await ensureFonts();
   canvas.width = POSTER_W;
   canvas.height = POSTER_H;
   const ctx = canvas.getContext('2d');
   ctx.textBaseline = 'alphabetic';
 
-  const [bgImg, logoImg, ...photoImgs] = await Promise.all([
+  const [bgImg, sponsorImg, logoImg, ...photoImgs] = await Promise.all([
     safeImg(background) ? loadImage(background).catch(() => null) : null,
+    safeImg(sponsorLogo) ? loadImage(sponsorLogo).catch(() => null) : null,
     safeImg(logo) ? loadImage(logo).catch(() => null) : null,
     ...reg.players.map((_, i) => (safeImg(photos[i]) ? loadImage(photos[i]).catch(() => null) : null)),
   ]);
@@ -247,8 +248,29 @@ export async function renderPoster(canvas, { settings, reg, photos = [], logo = 
     const foot = [settings.dateText, settings.venue].filter(Boolean).join('  •  ') || settings.tagline || '';
     ctx.fillStyle = '#fff';
     ctx.textBaseline = 'middle';
-    fitFont(ctx, foot, 600, 30, 18, POSTER_W - 80);
-    ctx.fillText(foot, POSTER_W / 2, POSTER_H - 42);
+    if (sponsorImg) {
+      // Nhà tài trợ chính: ô trắng bên phải dải chân trang, chữ ngày/địa điểm dồn sang trái.
+      const sh = 60;
+      const sw = Math.min(260, ((sponsorImg.naturalWidth || sponsorImg.width) / (sponsorImg.naturalHeight || sponsorImg.height)) * sh);
+      const boxW = sw + 120;
+      const bx = POSTER_W - boxW - 24;
+      roundRect(ctx, bx, POSTER_H - 76, boxW, 68, 14);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.fillStyle = RED;
+      ctx.textAlign = 'left';
+      ctx.font = `800 15px ${FONT}`;
+      ctx.fillText('TÀI TRỢ', bx + 16, POSTER_H - 50);
+      ctx.fillText('CHÍNH', bx + 16, POSTER_H - 32);
+      ctx.drawImage(sponsorImg, bx + 100, POSTER_H - 72, sw, sh);
+      ctx.fillStyle = '#fff';
+      fitFont(ctx, foot, 600, 26, 16, bx - 60);
+      ctx.fillText(foot, 40, POSTER_H - 42);
+      ctx.textAlign = 'center';
+    } else {
+      fitFont(ctx, foot, 600, 30, 18, POSTER_W - 80);
+      ctx.fillText(foot, POSTER_W / 2, POSTER_H - 42);
+    }
     ctx.textBaseline = 'alphabetic';
   }
   return canvas;

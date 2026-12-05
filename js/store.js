@@ -2,7 +2,7 @@
 import { EVENT_ID } from './firebase-config.js';
 import { session, firestore, whenReady, getIdToken } from './firebase.js';
 import { withDefaults, category as catInfo } from './core/settings.js';
-import { assignCodes, cleanPlayers, dedupeRawKeys, sha256, describeRawKey, normalizeName } from './core/registration.js';
+import { assignCodes, cleanPlayers, dedupeRawKeys, sha256, describeRawKey, normalizeName, randomId } from './core/registration.js';
 import { registrationEmails, sponsorEmails } from './core/mail-template.js';
 import { siteUrl } from './lib-loader.js';
 import { DEFAULT_LOGO } from './core/brand.js';
@@ -471,6 +471,28 @@ export async function updateSponsor(id, patch) {
   }
   const fs = await fsReady();
   await fs.updateDoc(ref(fs, 'sponsors', id), { ...patch, updatedAt: fs.serverTimestamp() });
+}
+
+// BTC thêm nhà tài trợ đã chốt ngoài form (không gửi thư). Hồ sơ vào danh sách ở trạng thái "Đã xác nhận tài trợ".
+export async function addManualSponsor(data, logo) {
+  const id = randomId();
+  await submitSponsor(id, { ...data, note: data.note || '' });
+  await updateSponsor(id, {
+    status: 'confirmed',
+    mail: { status: 'none' },
+    adminNote: data.adminNote || 'BTC thêm trực tiếp (không qua form đăng ký).',
+  });
+  if (logo) await saveSponsorLogo(id, logo);
+  return id;
+}
+
+// Logo hiển thị công khai trên trang chủ/poster: lưu ở assets (ai cũng đọc được).
+export const sponsorAssetName = (id) => `sponsor-${id}`;
+
+// Logo nhà tài trợ chính (nếu có) để in lên poster VĐV.
+export async function getMainSponsorLogo() {
+  const main = (currentSettings.featuredSponsors || []).find((x) => x.packageId === 'main');
+  return main ? getAsset(sponsorAssetName(main.id)) : '';
 }
 
 /* ------------------------------------------------------------------ */

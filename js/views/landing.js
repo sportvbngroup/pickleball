@@ -1,12 +1,52 @@
 import { esc, icon, fmtMoney, safeImg } from '../dom.js';
 import { watchSettings, getAsset, getCachedSettings } from '../store.js';
-import { categories } from '../core/settings.js';
+import { categories, featuredSorted, packageFull, packageLabel } from '../core/settings.js';
+import { sponsorAssetName } from '../store.js';
 import { myRegs } from './my-profiles.js';
 
 export function render(el) {
   // Vẽ ngay bằng cài đặt mặc định/đã có, cập nhật khi Firestore trả về.
   let settings = getCachedSettings();
   let logo = '';
+  const sponsorLogos = new Map();
+
+  function loadSponsorLogos() {
+    (settings?.featuredSponsors || []).forEach((x) => {
+      if (sponsorLogos.has(x.id)) return;
+      sponsorLogos.set(x.id, '');
+      getAsset(sponsorAssetName(x.id)).then((d) => { sponsorLogos.set(x.id, safeImg(d)); draw(); }).catch(() => {});
+    });
+  }
+
+  const safeLink = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
+
+  function sponsorMark(x, big = false) {
+    const img = sponsorLogos.get(x.id);
+    const inner = img ? `<img src="${img}" alt="${esc(x.name)}">` : `<span class="sponsor-name">${esc(x.name)}</span>`;
+    const link = safeLink(x.link);
+    return link
+      ? `<a class="sponsor-logo ${big ? 'big' : ''}" href="${esc(link)}" target="_blank" rel="noopener" title="${esc(x.name)}">${inner}</a>`
+      : `<span class="sponsor-logo ${big ? 'big' : ''}" title="${esc(x.name)}">${inner}</span>`;
+  }
+
+  function sponsorsHtml(s) {
+    const list = featuredSorted(s);
+    if (!list.length) return '';
+    const main = list.filter((x) => x.packageId === 'main');
+    const rest = list.filter((x) => x.packageId !== 'main');
+    const groups = [];
+    rest.forEach((x) => {
+      const g = groups.find((y) => y.id === x.packageId);
+      if (g) g.items.push(x); else groups.push({ id: x.packageId, items: [x] });
+    });
+    return `
+      <section class="section sponsor-wall">
+        ${main.length ? `<div class="sponsor-main"><span class="sponsor-tier">Nhà tài trợ chính</span>
+          <div class="sponsor-logos">${main.map((x) => sponsorMark(x, true)).join('')}</div></div>` : ''}
+        ${groups.map((g) => `<div class="sponsor-group"><span class="sponsor-tier">${esc(packageLabel(s, g.id))}</span>
+          <div class="sponsor-logos">${g.items.map((x) => sponsorMark(x)).join('')}</div></div>`).join('')}
+      </section>`;
+  }
 
   function draw() {
     if (!settings) { el.innerHTML = ''; return; }
@@ -33,6 +73,7 @@ export function render(el) {
       </section>
 
       <div class="container">
+        ${sponsorsHtml(s)}
         ${mine.length ? `<div class="info row-between" style="margin-bottom:18px">
           <span>Bạn đã đăng ký ${mine.length} hồ sơ trên máy này.</span>
           <a class="btn btn-small btn-navy" href="${mine.length === 1 ? `#/ho-so/${esc(mine[0].id)}` : '#/ho-so'}">Mở hồ sơ</a></div>` : ''}
@@ -64,11 +105,15 @@ export function render(el) {
           <div class="row-between"><h2 class="section-title">Đồng hành cùng giải</h2>
             <a class="btn btn-small btn-ghost" href="#/tai-tro">Xem quyền lợi</a></div>
           <div class="pkg-list">
-            ${s.sponsorPackages.map((p, i) => `
+            ${s.sponsorPackages.map((p, i) => (packageFull(s, p) ? `
+              <div class="pkg pkg-full ${i === 0 ? 'pkg-main' : ''}">
+                <span class="pkg-name">${esc(p.name)}</span>
+                <span class="pill pill-ok">${icon('check')} Đã có nhà tài trợ</span>
+              </div>` : `
               <a class="pkg ${i === 0 ? 'pkg-main' : ''}" href="#/tai-tro?goi=${encodeURIComponent(p.id)}" style="text-decoration:none;color:inherit">
                 <span class="pkg-name">${esc(p.name)}</span>
                 <span class="pkg-amount">${esc(fmtMoney(p.amount))}</span>
-              </a>`).join('')}
+              </a>`)).join('')}
           </div>
         </section>
       </div>
@@ -81,5 +126,5 @@ export function render(el) {
 
   draw();
   getAsset('logo').then((d) => { logo = safeImg(d); draw(); }).catch(() => {});
-  return watchSettings((s) => { settings = s; draw(); });
+  return watchSettings((s) => { settings = s; loadSponsorLogos(); draw(); });
 }

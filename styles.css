@@ -321,3 +321,20 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .install-card { display: flex; gap: 14px; align-items: flex-start; }
 .install-card img { width: 56px; height: 56px; border-radius: 14px; border: 1px solid var(--line); flex: none; }
 .install-card ol { margin: 6px 0 0; padding-left: 18px; font-size: .9rem; }
+
+/* Nhà tài trợ trên trang chủ */
+.sponsor-wall { display: grid; gap: 14px; margin-bottom: 18px; }
+.sponsor-main { border: 2px solid var(--red); border-radius: var(--radius); padding: 16px; text-align: center; background: linear-gradient(180deg, #fff 60%, var(--red-soft)); }
+.sponsor-group { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.sponsor-tier { display: block; font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--red); margin-bottom: 8px; }
+.sponsor-group .sponsor-tier { color: var(--muted); }
+.sponsor-logos { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 20px; align-items: center; }
+.sponsor-logo { display: inline-flex; align-items: center; justify-content: center; height: 56px; min-width: 80px; text-decoration: none; color: var(--navy); }
+.sponsor-logo img { max-height: 100%; max-width: 160px; object-fit: contain; }
+.sponsor-logo.big { height: 96px; }
+.sponsor-logo.big img { max-width: 260px; }
+.sponsor-name { font-weight: 800; font-size: 1.05rem; }
+.sponsor-logo.big .sponsor-name { font-size: 1.6rem; color: var(--red); }
+.pkg-full { opacity: .75; cursor: default; background: var(--surface-2); }
+.pkg-full:hover { border-color: var(--line); }
+.pkg .pill { width: fit-content; }

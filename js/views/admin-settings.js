@@ -1,6 +1,6 @@
 import { esc, icon, toast, safeImg } from '../dom.js';
 import { isAdmin, session } from '../firebase.js';
-import { watchSettings, saveSettings, getAsset, saveAsset, resetDemo } from '../store.js';
+import { watchSettings, saveSettings, getAsset, saveAsset, resetDemo, getMainSponsorLogo } from '../store.js';
 import { randomId } from '../core/registration.js';
 import { compressLogo, compressPosterBg } from '../core/image.js';
 import { renderPoster } from '../core/poster.js';
@@ -24,6 +24,8 @@ export function render(el) {
           <label class="field"><span class="field-label">Tên gói</span><input data-k="name" value="${esc(p.name)}"></label>
           <label class="field"><span class="field-label">Mức tài trợ (đồng)</span><input data-k="amount" type="number" inputmode="numeric" min="0" step="500000" value="${esc(p.amount)}"></label>
         </div>
+        <label class="field"><span class="field-label">Số suất (0 = không giới hạn)</span><input data-k="slots" type="number" inputmode="numeric" min="0" step="1" value="${esc(p.slots ?? 0)}" style="max-width:160px">
+          <span class="field-hint">Đủ suất thì gói hiện “Đã có nhà tài trợ” và không nhận đăng ký mới.</span></label>
         <label class="field"><span class="field-label">Quyền lợi (mỗi dòng một ý)</span><textarea data-k="benefits">${esc((p.benefits || []).join('\n'))}</textarea></label>
         <div class="row gap">
           <button type="button" class="btn btn-small btn-ghost" data-pkg-act="up" ${i === 0 ? 'disabled' : ''}>Lên</button>
@@ -103,7 +105,8 @@ export function render(el) {
       players: [{ name: 'Nguyễn Văn An', code: 'DNN-0001' }, { name: 'Trần Thị Bình', code: 'DNN-0002' }],
       playerCodes: ['DNN-0001', 'DNN-0002'],
     };
-    await renderPoster(canvas, { settings: { ...settings, ...readSimple() }, reg: sample, photos: [], logo: assets.logo, background: assets.posterBg });
+    const sponsorLogo = await getMainSponsorLogo().catch(() => '');
+    await renderPoster(canvas, { settings: { ...settings, ...readSimple() }, reg: sample, photos: [], logo: assets.logo, background: assets.posterBg, sponsorLogo });
   }
 
   function readPackages() {
@@ -113,6 +116,7 @@ export function render(el) {
       id: packages[i]?.id || randomId(8),
       name: row.querySelector('[data-k=name]').value.trim(),
       amount: Number(row.querySelector('[data-k=amount]').value) || 0,
+      slots: Math.max(0, Math.floor(Number(row.querySelector('[data-k=slots]').value) || 0)),
       benefits: row.querySelector('[data-k=benefits]').value.split('\n').map((s) => s.trim()).filter(Boolean),
     }));
   }
@@ -167,7 +171,7 @@ export function render(el) {
     readPackages();
     settings = { ...settings, ...readSimple() };
     const i = Number(e.target.closest('[data-pkg]')?.dataset.pkg);
-    if (act === 'add') packages.push({ id: randomId(8), name: 'Gói mới', amount: 0, benefits: [] });
+    if (act === 'add') packages.push({ id: randomId(8), name: 'Gói mới', amount: 0, slots: 0, benefits: [] });
     if (act === 'remove') packages.splice(i, 1);
     if (act === 'up' && i > 0) [packages[i - 1], packages[i]] = [packages[i], packages[i - 1]];
     if (act === 'down' && i < packages.length - 1) [packages[i + 1], packages[i]] = [packages[i], packages[i + 1]];

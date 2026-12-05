@@ -32,7 +32,7 @@ export const MAIL_STATUS = {
 export const OTHER_PACKAGE = 'other';
 
 export const DEFAULT_PACKAGES = [
-  { id: 'main', name: 'Nhà tài trợ chính', amount: 50000000, benefits: [
+  { id: 'main', name: 'Nhà tài trợ chính', amount: 50000000, slots: 1, benefits: [
     'Logo lớn nhất, vị trí trung tâm trên backdrop, poster và landing page',
     'Đồng đứng tên giải trên truyền thông',
     'Phát biểu và trao giải tại lễ bế mạc',
@@ -78,6 +78,13 @@ export const DEFAULT_SETTINGS = {
 export function withDefaults(saved = {}) {
   const s = { ...DEFAULT_SETTINGS, ...(saved || {}) };
   if (!Array.isArray(s.sponsorPackages) || !s.sponsorPackages.length) s.sponsorPackages = DEFAULT_PACKAGES;
+  // Gói Nhà tài trợ chính mặc định chỉ có 1 suất.
+  s.sponsorPackages = s.sponsorPackages.map((p) => {
+    const n = Number(p.slots);
+    const unset = p.slots === undefined || p.slots === null || p.slots === '' || Number.isNaN(n);
+    return { ...p, slots: unset ? (p.id === 'main' ? 1 : 0) : n };
+  });
+  if (!Array.isArray(s.featuredSponsors)) s.featuredSponsors = [];
   if (!['single', 'pair'].includes(s.newbieMode)) s.newbieMode = 'single';
   return s;
 }
@@ -97,4 +104,22 @@ export const categoryName = (id) => CATEGORY_BASE[id]?.name || id;
 export function packageLabel(settings, id) {
   if (id === OTHER_PACKAGE) return 'Tài trợ hiện vật hoặc hình thức khác';
   return settings.sponsorPackages.find((p) => p.id === id)?.name || id || '';
+}
+
+// Nhà tài trợ đã chốt, hiển thị trên trang chủ (BTC thêm trong mục Nhà tài trợ).
+export const featuredFor = (settings, packageId) => (settings.featuredSponsors || []).filter((f) => f.packageId === packageId);
+
+// Gói đã đủ suất (slots = 0 nghĩa là không giới hạn).
+export function packageFull(settings, pkg) {
+  const slots = Number(pkg?.slots) || 0;
+  return slots > 0 && featuredFor(settings, pkg.id).length >= slots;
+}
+
+// Thứ tự hiển thị: theo thứ tự gói trong Cài đặt, gói khác ở cuối.
+export function featuredSorted(settings) {
+  const order = (id) => {
+    const i = settings.sponsorPackages.findIndex((p) => p.id === id);
+    return i < 0 ? 999 : i;
+  };
+  return [...(settings.featuredSponsors || [])].sort((a, b) => order(a.packageId) - order(b.packageId) || (a.order || 0) - (b.order || 0));
 }

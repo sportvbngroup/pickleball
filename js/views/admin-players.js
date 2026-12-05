@@ -2,7 +2,7 @@ import { esc, icon, toast, openModal, fmtTime, downloadBlob, safeImg } from '../
 import { isAdmin } from '../firebase.js';
 import {
   watchRegistrations, watchCheckins, watchSettings, updateRegistration, deleteRegistration,
-  requestMail, getPhoto, savePhoto, getAsset, checkIn, undoCheckIn,
+  requestMail, getPhoto, savePhoto, getAsset, getMainSponsorLogo, checkIn, undoCheckIn,
 } from '../store.js';
 import { CATEGORY_IDS, categoryName, REG_STATUS, MAIL_STATUS } from '../core/settings.js';
 import { filterRegs, filterPlayers, flattenPlayers, byCode } from '../core/stats.js';
@@ -137,8 +137,8 @@ export function render(el, { query }) {
     const canvas = body.querySelector('canvas');
     async function build() {
       const photos = await Promise.all(reg.players.map((_, i) => getPhoto(reg.id, i)));
-      const [logo, background] = await Promise.all([getAsset('logo'), getAsset('posterBg')]);
-      await renderPoster(canvas, { settings, reg: regById(reg.id) || reg, photos, logo, background });
+      const [logo, background, sponsorLogo] = await Promise.all([getAsset('logo'), getAsset('posterBg'), getMainSponsorLogo()]);
+      await renderPoster(canvas, { settings, reg: regById(reg.id) || reg, photos, logo, background, sponsorLogo });
       const missing = reg.players.filter((_, i) => !photos[i]).map((p) => p.name);
       body.querySelector('[data-p-note]').textContent = missing.length ? `Thiếu ảnh: ${missing.join(', ')}. Vào “Sửa” để tải ảnh cho VĐV.` : '';
     }

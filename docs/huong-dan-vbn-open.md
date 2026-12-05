@@ -44,6 +44,13 @@ Ghi chú:
 1. **Cài đặt**: tên giải (VBN OPEN/VBN CUP), thời gian, địa điểm, hotline, email liên hệ, email nhận thông báo tài trợ, URL Apps Script, cách Newbie đăng ký (cá nhân/đôi), logo VBN GROUP, nền poster đã duyệt (nếu có), gói tài trợ. Bấm **Lưu cài đặt** ít nhất một lần.
 2. **Tài khoản**: tạo tài khoản cho nhân sự check-in (quyền “Nhân sự check-in”) và BTC khác (quyền “Quản trị viên”).
 
+## 4b. Nhà tài trợ đã chốt ngoài website
+
+BTC → **Nhà tài trợ** → **+ Thêm nhà tài trợ đã chốt**: nhập tên, chọn gói, tải logo, (tuỳ chọn) website.
+Hồ sơ lưu ở trạng thái “Đã xác nhận tài trợ”, không gửi thư. Tích “Hiện trên trang chủ” để logo lên trang chủ;
+Nhà tài trợ chính còn hiện ở chân poster VĐV. Gói đủ **Số suất** (Cài đặt → Gói tài trợ; Nhà tài trợ chính mặc định 1)
+hiện “Đã có nhà tài trợ” và không nhận đăng ký mới. Hồ sơ đăng ký qua web: bấm **Đưa lên trang chủ**. Gỡ: nút **Gỡ**.
+
 ## 5. Chế độ demo
 
 Mở `https://pickleball.tcaoadm.com/?demo=1` để chạy thử toàn bộ luồng mà không ghi lên Firebase: dữ liệu lưu trong trình duyệt, email hiện ở **BTC → Hộp thư demo**.

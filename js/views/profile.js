@@ -1,5 +1,5 @@
 import { esc, icon, toast, downloadBlob, safeImg } from '../dom.js';
-import { watchSettings, watchRegistration, getPhoto, savePhoto, getAsset } from '../store.js';
+import { watchSettings, watchRegistration, getPhoto, savePhoto, getAsset, getMainSponsorLogo } from '../store.js';
 import { categoryName, REG_STATUS, MAIL_STATUS } from '../core/settings.js';
 import { posterReady } from '../core/registration.js';
 import { renderPoster, posterBlob, posterFilename } from '../core/poster.js';
@@ -31,11 +31,11 @@ export function render(el, { params, query }) {
   async function drawPoster() {
     const canvas = el.querySelector('canvas.poster-preview');
     if (!canvas || !reg || !posterReady(reg) || !photoData.every(Boolean)) return;
-    const key = JSON.stringify([reg.players.map((p) => p.name), photoData.map((d) => d.length), settings.name, settings.posterTagline]);
+    const key = JSON.stringify([reg.players.map((p) => p.name), photoData.map((d) => d.length), settings.name, settings.posterTagline, (settings.featuredSponsors || []).filter((x) => x.packageId === 'main').map((x) => x.id)]);
     if (canvas.dataset.key === key) return;
     canvas.dataset.key = key;
-    const [logo, background] = await Promise.all([getAsset('logo'), getAsset('posterBg')]);
-    await renderPoster(canvas, { settings, reg, photos: photoData, logo, background });
+    const [logo, background, sponsorLogo] = await Promise.all([getAsset('logo'), getAsset('posterBg'), getMainSponsorLogo()]);
+    await renderPoster(canvas, { settings, reg, photos: photoData, logo, background, sponsorLogo });
     posterKey = key;
   }
 
