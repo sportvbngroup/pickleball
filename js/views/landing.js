@@ -1,10 +1,11 @@
 import { esc, icon, fmtMoney, safeImg } from '../dom.js';
-import { watchSettings, getAsset } from '../store.js';
+import { watchSettings, getAsset, getCachedSettings } from '../store.js';
 import { categories } from '../core/settings.js';
 import { myRegs } from './my-profiles.js';
 
 export function render(el) {
-  let settings = null;
+  // Vẽ ngay bằng cài đặt mặc định/đã có, cập nhật khi Firestore trả về.
+  let settings = getCachedSettings();
   let logo = '';
 
   function draw() {
@@ -78,6 +79,7 @@ export function render(el) {
       </footer>`;
   }
 
+  draw();
   getAsset('logo').then((d) => { logo = safeImg(d); draw(); }).catch(() => {});
   return watchSettings((s) => { settings = s; draw(); });
 }
