@@ -111,7 +111,7 @@ export const DEFAULT_SETTINGS = {
   hotline: '',
   contactEmail: '',
   notifyEmail: '',
-  mailEndpoint: 'https://script.google.com/macros/s/AKfycbwKAToTX-p_YPJ8HPbuoY_3AIdaji6WpWvV02QbPpsrzjjUS6fKeecxm-JVch7GEyu5/exec',
+  mailEndpoint: 'https://script.google.com/macros/s/AKfycbz9-hLj2Za92HQOmnz47HTdRj9tPT1UW5IiIcuK0IYDIoxrv_bTLMweB23yBGpJ84H7XQ/exec',
   checkinNote: 'Đến bàn check-in của BTC trước giờ thi đấu, mở email hoặc trang hồ sơ và đưa mã QR cá nhân cho nhân sự quét. Mỗi VĐV check-in riêng.',
   posterTagline: 'VẬN ĐỘNG VIÊN CHÍNH THỨC',
   posterCutout: false, // tự tách nền ảnh VĐV khi dùng khung BTC (tắt theo yêu cầu BTC 09/12/2026)

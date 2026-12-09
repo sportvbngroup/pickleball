@@ -28,7 +28,7 @@ Authentication → Settings → Authorized domains có `pickleball.tcaoadm.com`.
 6. Trên website: đăng nhập BTC → **Cài đặt** → mục Email tự động → dán URL → Lưu.
 
 > Đã làm ngày 05/12/2026: dự án Apps Script **VBN OPEN Mail** (tài khoản tcaoadm@gmail.com), Web app v1:
-> `https://script.google.com/macros/s/AKfycbwKAToTX-p_YPJ8HPbuoY_3AIdaji6WpWvV02QbPpsrzjjUS6fKeecxm-JVch7GEyu5/exec`
+> `https://script.google.com/macros/s/AKfycbz9-hLj2Za92HQOmnz47HTdRj9tPT1UW5IiIcuK0IYDIoxrv_bTLMweB23yBGpJ84H7XQ/exec`
 > URL này đã gắn sẵn làm mặc định trong `js/core/settings.js`, nên không cần dán lại trừ khi deploy bản mới với URL khác.
 
 Ghi chú:
