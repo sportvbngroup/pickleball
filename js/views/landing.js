@@ -5,7 +5,7 @@ import { sponsorAssetName } from '../store.js';
 import { myRegs } from './my-profiles.js';
 
 // Ảnh tên giải đầu trang chủ (BTC gửi 09/12/2026). Thay được trong Cài đặt.
-const DEFAULT_TITLE = 'assets/hero-title.png?v=20261209';
+const DEFAULT_TITLE = 'assets/hero-title.png?v=20261209b';
 
 export function render(el) {
   // Vẽ ngay bằng cài đặt mặc định/đã có, cập nhật khi Firestore trả về.

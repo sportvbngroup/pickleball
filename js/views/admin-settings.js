@@ -83,7 +83,7 @@ export function render(el) {
                 ${logo ? '<button type="button" class="btn btn-small btn-ghost" data-remove="logo">Gỡ</button>' : ''}</div></div>
               <span class="field-hint">PNG nền trong suốt. Dùng ở thanh trên, landing và poster.</span></div>
             <div class="field"><span class="field-label">Ảnh tên giải ở đầu trang chủ</span>
-              <div class="photo-pick"><div class="photo-thumb" style="width:180px;height:64px;background:#fff">${safeImg(assets.heroTitle) ? `<img src="${safeImg(assets.heroTitle)}" alt="" style="object-fit:contain">` : '<img src="assets/hero-title.png?v=20261209" alt="" style="object-fit:contain">'}</div>
+              <div class="photo-pick"><div class="photo-thumb" style="width:180px;height:64px;background:#fff">${safeImg(assets.heroTitle) ? `<img src="${safeImg(assets.heroTitle)}" alt="" style="object-fit:contain">` : '<img src="assets/hero-title.png?v=20261209b" alt="" style="object-fit:contain">'}</div>
                 <div class="row gap"><label class="btn btn-small btn-ghost">Thay ảnh<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-asset="heroTitle" hidden></label>
                 ${safeImg(assets.heroTitle) ? '<button type="button" class="btn btn-small btn-ghost" data-remove="heroTitle">Dùng ảnh mặc định</button>' : ''}</div></div>
               <span class="field-hint">Chữ “VBN OPEN PICKLEBALL”, nằm trong ô trắng trên nền đỏ. PNG nền trong suốt, ngang khoảng 1200 px.</span></div>
