@@ -4,10 +4,14 @@ import { categories, featuredSorted, packageFull, packageLabel, safeMapUrl, venu
 import { sponsorAssetName } from '../store.js';
 import { myRegs } from './my-profiles.js';
 
+// Ảnh tên giải đầu trang chủ (BTC gửi 09/12/2026). Thay được trong Cài đặt.
+const DEFAULT_TITLE = 'assets/hero-title.png?v=20261209';
+
 export function render(el) {
   // Vẽ ngay bằng cài đặt mặc định/đã có, cập nhật khi Firestore trả về.
   let settings = getCachedSettings();
   let logo = '';
+  let titleImg = '';
   const sponsorLogos = new Map();
 
   function loadSponsorLogos() {
@@ -57,8 +61,9 @@ export function render(el) {
       <section class="hero">
         <div class="hero-inner">
           <span class="hero-logo">${logo ? `<img src="${logo}" alt="${esc(s.organizer)}">` : esc(s.organizer)}</span>
-          <h1>${esc(s.name)}</h1>
-          <div class="tagline">${esc(s.tagline)}</div>
+          ${titleImg || s.name.trim().toUpperCase() === 'VBN OPEN'
+            ? `<h1 class="hero-title"><img src="${titleImg || DEFAULT_TITLE}" alt="${esc(s.name)}"></h1>`
+            : `<h1>${esc(s.name)}</h1><div class="tagline">${esc(s.tagline)}</div>`}
           <div class="hero-meta">
             ${s.dateText ? `<span>${icon('calendar')} ${esc(s.dateText)}</span>` : ''}
             ${s.venue ? (safeMapUrl(s.venueMap)
@@ -140,5 +145,6 @@ export function render(el) {
 
   draw();
   getAsset('logo').then((d) => { logo = safeImg(d); draw(); }).catch(() => {});
+  getAsset('heroTitle').then((d) => { titleImg = safeImg(d); if (titleImg) draw(); }).catch(() => {});
   return watchSettings((s) => { settings = s; loadSponsorLogos(); draw(); });
 }

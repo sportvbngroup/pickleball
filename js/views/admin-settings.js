@@ -12,7 +12,7 @@ export function render(el) {
   if (!isAdmin()) { el.innerHTML = '<div class="container"><div class="card">Chỉ quản trị viên xem được mục này.</div></div>'; return null; }
   let settings = null;
   let packages = null;
-  let assets = { logo: '', posterBg: '' };
+  let assets = { logo: '', posterBg: '', heroTitle: '' };
   const frames = {}; // khung BTC tải lên theo nội dung (rỗng = khung mặc định)
   let previewCat = 'DNN';
   let dirty = false;
@@ -82,6 +82,11 @@ export function render(el) {
                 <div class="row gap"><label class="btn btn-small btn-ghost">Tải logo<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-asset="logo" hidden></label>
                 ${logo ? '<button type="button" class="btn btn-small btn-ghost" data-remove="logo">Gỡ</button>' : ''}</div></div>
               <span class="field-hint">PNG nền trong suốt. Dùng ở thanh trên, landing và poster.</span></div>
+            <div class="field"><span class="field-label">Ảnh tên giải ở đầu trang chủ</span>
+              <div class="photo-pick"><div class="photo-thumb" style="width:180px;height:64px;background:#fff">${safeImg(assets.heroTitle) ? `<img src="${safeImg(assets.heroTitle)}" alt="" style="object-fit:contain">` : '<img src="assets/hero-title.png?v=20261209" alt="" style="object-fit:contain">'}</div>
+                <div class="row gap"><label class="btn btn-small btn-ghost">Thay ảnh<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-asset="heroTitle" hidden></label>
+                ${safeImg(assets.heroTitle) ? '<button type="button" class="btn btn-small btn-ghost" data-remove="heroTitle">Dùng ảnh mặc định</button>' : ''}</div></div>
+              <span class="field-hint">Chữ “VBN OPEN PICKLEBALL”, nằm trong ô trắng trên nền đỏ. PNG nền trong suốt, ngang khoảng 1200 px.</span></div>
             <div class="field"><span class="field-label">Kiểu poster VĐV</span>
               <label class="check"><input type="radio" name="posterMode" value="frame" ${frameMode ? 'checked' : ''}> <span><b>Khung BTC thiết kế</b>: nền poster của BTC, ảnh VĐV đặt thành thẻ ảnh (đôi: mỗi người một bên)</span></label>
               <label class="check"><input type="radio" name="posterMode" value="classic" ${frameMode ? '' : 'checked'}> <span><b>Poster web tự dựng</b> (mẫu đỏ – navy cũ)</span></label></div>
@@ -192,7 +197,9 @@ export function render(el) {
     if (!asset || !e.target.files?.[0]) return;
     try {
       const file = e.target.files[0];
-      const data = asset === 'logo' ? (await compressLogo(file, 600)).data : await compressPosterBg(file);
+      const data = asset === 'logo' ? (await compressLogo(file, 600)).data
+        : asset === 'heroTitle' ? (await compressLogo(file, 1200)).data
+          : await compressPosterBg(file);
       await saveAsset(asset, data);
       assets[asset] = data;
       if (asset === 'logo') window.dispatchEvent(new Event('vbn-logo-changed'));
@@ -268,8 +275,8 @@ export function render(el) {
     }
   });
 
-  Promise.all([getAsset('logo'), getAsset('posterBg'), ...CATEGORY_IDS.map((c) => getAsset(frameAssetName(c)))]).then(([logo, posterBg, ...fr]) => {
-    assets = { logo, posterBg };
+  Promise.all([getAsset('logo'), getAsset('posterBg'), getAsset('heroTitle'), ...CATEGORY_IDS.map((c) => getAsset(frameAssetName(c)))]).then(([logo, posterBg, heroTitle, ...fr]) => {
+    assets = { logo, posterBg, heroTitle };
     CATEGORY_IDS.forEach((c, i) => { frames[c] = fr[i] || ''; });
     draw();
   });
