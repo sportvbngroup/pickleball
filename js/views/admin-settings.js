@@ -82,7 +82,7 @@ export function render(el) {
                 ${logo ? '<button type="button" class="btn btn-small btn-ghost" data-remove="logo">Gỡ</button>' : ''}</div></div>
               <span class="field-hint">PNG nền trong suốt. Dùng ở thanh trên, landing và poster.</span></div>
             <div class="field"><span class="field-label">Kiểu poster VĐV</span>
-              <label class="check"><input type="radio" name="posterMode" value="frame" ${frameMode ? 'checked' : ''}> <span><b>Khung BTC thiết kế</b>: ảnh VĐV tự tách nền, đặt vào ô trắng của khung</span></label>
+              <label class="check"><input type="radio" name="posterMode" value="frame" ${frameMode ? 'checked' : ''}> <span><b>Khung BTC thiết kế</b>: nền poster của BTC, ảnh VĐV đặt thành thẻ ảnh (đôi: mỗi người một bên)</span></label>
               <label class="check"><input type="radio" name="posterMode" value="classic" ${frameMode ? '' : 'checked'}> <span><b>Poster web tự dựng</b> (mẫu đỏ – navy cũ)</span></label></div>
             <div class="stack" ${frameMode ? '' : 'hidden'}>
               <label class="check"><input type="checkbox" name="posterCutout" ${settings.posterCutout ? 'checked' : ''}><span><b>Tự tách nền ảnh VĐV</b> (tải bộ tách nền ~55 MB lần đầu trên máy VĐV). Tắt thì ảnh giữ nguyên nền; VĐV gửi ảnh PNG đã tách nền sẵn thì vẫn dùng được.</span></label>
@@ -153,7 +153,8 @@ export function render(el) {
       .forEach((k) => { out[k] = f.elements[k].value.trim(); });
     out.registrationOpen = f.elements.registrationOpen.checked;
     out.newbieMode = f.elements.newbieMode.value;
-    out.posterMode = f.elements.posterMode.value === 'frame' ? 'frame' : 'classic';
+    out.posterStyle = f.elements.posterMode.value === 'frame' ? 'frame' : 'classic';
+    out.posterMode = out.posterStyle;
     out.posterCutout = Boolean(f.elements.posterCutout?.checked);
     return out;
   }

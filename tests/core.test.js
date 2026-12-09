@@ -54,3 +54,10 @@ test('thống kê và lọc', () => {
   assert.equal(posterReady(regs[0]), true);
   assert.equal(posterReady(regs[1]), false);
 });
+
+test('poster mặc định dùng khung BTC, tắt tách nền; chọn lại poster cũ được', () => {
+  assert.equal(withDefaults({}).posterMode, 'frame');
+  assert.equal(withDefaults({ posterMode: 'classic' }).posterMode, 'frame'); // khoá cũ không còn đọc
+  assert.equal(withDefaults({ posterStyle: 'classic' }).posterMode, 'classic');
+  assert.equal(withDefaults({}).posterCutout, false);
+});

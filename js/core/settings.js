@@ -72,7 +72,9 @@ export const DEFAULT_SETTINGS = {
   checkinNote: 'Đến bàn check-in của BTC trước giờ thi đấu, mở email hoặc trang hồ sơ và đưa mã QR cá nhân cho nhân sự quét. Mỗi VĐV check-in riêng.',
   posterTagline: 'VẬN ĐỘNG VIÊN CHÍNH THỨC',
   posterCutout: false, // tự tách nền ảnh VĐV khi dùng khung BTC (tắt theo yêu cầu BTC 09/12/2026)
-  posterMode: 'classic', // 'frame' = khung BTC thiết kế (ảnh VĐV tách nền đặt vào ô), 'classic' = poster web tự dựng
+  // Kiểu poster lưu ở posterStyle: 'frame' = khung BTC thiết kế (mặc định từ 09/12/2026), 'classic' = poster web tự dựng.
+  // posterMode là giá trị đã chuẩn hoá để các màn hình dùng (khoá cũ posterMode trong dữ liệu không còn được đọc).
+  posterStyle: 'frame',
   sponsorPackages: DEFAULT_PACKAGES,
   sponsorIntro: 'Đồng hành cùng giải để đưa thương hiệu đến cộng đồng pickleball. Mức tài trợ và quyền lợi dưới đây là dự kiến, BTC sẽ trao đổi chi tiết khi liên hệ.',
 };
@@ -88,7 +90,7 @@ export function withDefaults(saved = {}) {
   });
   if (!Array.isArray(s.featuredSponsors)) s.featuredSponsors = [];
   if (!['single', 'pair'].includes(s.newbieMode)) s.newbieMode = 'single';
-  if (!['frame', 'classic'].includes(s.posterMode)) s.posterMode = 'classic';
+  s.posterMode = ['frame', 'classic'].includes(s.posterStyle) ? s.posterStyle : 'frame';
   return s;
 }
 
