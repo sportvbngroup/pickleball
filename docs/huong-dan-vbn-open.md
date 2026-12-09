@@ -3,6 +3,18 @@
 Website tĩnh (GitHub Pages) + Firebase (Firestore, Authentication) + Google Apps Script gửi email qua Gmail.
 Không cần máy chủ riêng, không cần nâng gói Firebase.
 
+## 0. Tài khoản quản lý (từ 09/12/2026)
+
+| Dịch vụ | Tài khoản | Ghi chú |
+|---|---|---|
+| Firebase `dai-chien-ceo-pickleball` | sport.vbngroup@gmail.com (Owner) | tcaoadm@gmail.com vẫn là Owner trong lúc chuyển giao |
+| Quản trị viên web (luôn toàn quyền) | sport.vbngroup@gmail.com, tcaoadm@gmail.com | `js/firebase-config.js` (ADMIN_EMAILS) + `firestore.rules` |
+| Apps Script "VBN OPEN Mail" (gửi thư + SePay) | sport.vbngroup@gmail.com | Web app `.../AKfycbz9-hLj2Za92HQOmnz47HTdRj9tPT1UW5IiIcuK0IYDIoxrv_bTLMweB23yBGpJ84H7XQ/exec`; mã bí mật SePay nằm trong Script Properties (chạy `setupSepay` để xem, thay `/dev` bằng `/exec`) |
+| Apps Script cũ (tcaoadm@gmail.com) | tcaoadm@gmail.com | Không còn dùng; xoá hẹn giờ `sweep` của dự án cũ |
+| GitHub `thanhtam1028/pickleball` + GitHub Pages | thanhtam1028 | Chưa chuyển (cần đổi DNS cùng lúc) |
+| Tên miền tcaoadm.com (DNS) | tcaoadm@gmail.com | CNAME `pickleball` → `thanhtam1028.github.io` |
+| SePay (ACB 10149337) | tài khoản SePay của BTC | Webhook trỏ tới Web app ở trên |
+
 ## 1. Thay code trên repo GitHub
 
 1. Trong repo đang chạy `pickleball.tcaoadm.com`, xoá toàn bộ file cũ **trừ** thư mục `.git` và file `CNAME`.
