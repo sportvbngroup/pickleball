@@ -58,6 +58,33 @@ export const DEFAULT_PACKAGES = [
 
 // Sân thi đấu (BTC gửi 09/12/2026). Để trống trong Cài đặt thì dùng giá trị này.
 export const DEFAULT_DATE = 'Thứ Bảy, 09/01/2027';
+// Lệ phí và tài khoản nhận tiền (BTC gửi 09/12/2026, tài khoản ACB đã liên kết SePay).
+export const DEFAULT_PAYMENT = {
+  feePerPlayer: 600000,
+  feeNote: 'bao gồm gala',
+  bankCode: 'ACB',
+  bankName: 'ACB – Ngân hàng TMCP Á Châu',
+  bankAccount: '10149337',
+  bankHolder: 'PHAM THI KIEU',
+  transferPrefix: 'VBN',
+};
+
+// Nội dung chuyển khoản của một hồ sơ, ví dụ "VBN DNN0001 DNN0002" (không dấu, không ký tự đặc biệt để ngân hàng nào cũng giữ nguyên).
+export function transferContent(settings, reg) {
+  const prefix = String(settings.transferPrefix || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  const codes = (reg.playerCodes || reg.players.map((p) => p.code)).map((c) => String(c).replace(/[^A-Za-z0-9]/g, ''));
+  return [prefix, ...codes].filter(Boolean).join(' ');
+}
+
+export const regFee = (settings, reg) => (Number(settings.feePerPlayer) || 0) * reg.players.length;
+
+// Ảnh VietQR (SePay): app ngân hàng quét là điền sẵn tài khoản, số tiền, nội dung.
+export function paymentQrUrl(settings, reg) {
+  const q = new URLSearchParams({ acc: settings.bankAccount, bank: settings.bankCode, amount: String(regFee(settings, reg)), des: transferContent(settings, reg) });
+  return `https://qr.sepay.vn/img?${q.toString()}`;
+}
+
+export const paymentReady = (settings) => Boolean(settings.bankAccount && settings.bankCode);
 export const DEFAULT_VENUE = 'Sân Pickleball Thanh Đa – 1017 Bình Quới, Cư xá Thanh Đa, P. Bình Quới, TP. Hồ Chí Minh';
 export const DEFAULT_VENUE_MAP = 'https://www.google.com/maps?q=Pickleball+Thanh+%C4%90a+%7C+Pickleball+B%C3%ACnh+Qu%E1%BB%9Bi+%7C+Pickleball+B%C3%ACnh+Th%E1%BA%A1nh+%7C+Thanh+%C4%90a+Pickleball,+1017+B%C3%ACnh+Qu%E1%BB%9Bi,+C%C6%B0+x%C3%A1+Thanh+%C4%90a,+B%C3%ACnh+Qu%E1%BB%9Bi,+H%E1%BB%93+Ch%C3%AD+Minh&ftid=0x317527003bc2af8b:0x8355fdaaf8dfe5cd';
 const VENUE_EMBED_QUERY = 'Pickleball Thanh Đa, 1017 Bình Quới, Cư xá Thanh Đa, Bình Quới, Hồ Chí Minh';
@@ -109,6 +136,10 @@ export function withDefaults(saved = {}) {
   s.posterMode = ['frame', 'classic'].includes(s.posterStyle) ? s.posterStyle : 'frame';
   if (!String(s.venue || '').trim()) s.venue = DEFAULT_VENUE;
   if (!String(s.dateText || '').trim()) s.dateText = DEFAULT_DATE;
+  Object.entries(DEFAULT_PAYMENT).forEach(([k, v]) => {
+    if (s[k] === undefined || s[k] === null || String(s[k]).trim() === '') s[k] = v;
+  });
+  s.feePerPlayer = Math.max(0, Number(s.feePerPlayer) || 0);
   if (!String(s.venueMap || '').trim()) s.venueMap = s.venue === DEFAULT_VENUE ? DEFAULT_VENUE_MAP : '';
   return s;
 }

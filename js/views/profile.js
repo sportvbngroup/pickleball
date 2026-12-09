@@ -1,6 +1,6 @@
-import { esc, icon, toast, downloadBlob, safeImg } from '../dom.js';
+import { esc, icon, toast, downloadBlob, safeImg, fmtMoney } from '../dom.js';
 import { watchSettings, watchRegistration, getPhoto, savePhoto, getAsset, getMainSponsorLogo } from '../store.js';
-import { categoryName, REG_STATUS, MAIL_STATUS } from '../core/settings.js';
+import { categoryName, REG_STATUS, MAIL_STATUS, paymentReady, paymentQrUrl, regFee, transferContent } from '../core/settings.js';
 import { posterReady } from '../core/registration.js';
 import { renderPoster, posterBlob, posterFilename } from '../core/poster.js';
 import { qrSvg, siteUrl } from '../lib-loader.js';
@@ -63,6 +63,29 @@ export function render(el, { params, query }) {
       </article>`;
   }
 
+  function payHtml() {
+    const fee = regFee(settings, reg);
+    const content = transferContent(settings, reg);
+    const qr = paymentQrUrl(settings, reg);
+    const row = (label, value, copy) => `<div class="pay-row"><span class="muted small">${label}</span>
+      <b>${esc(value)}</b>${copy ? `<button type="button" class="btn btn-small btn-ghost" data-copy="${esc(copy)}">Sao chép</button>` : ''}</div>`;
+    return `
+      <section class="card stack pay-card">
+        <h2>Đóng lệ phí</h2>
+        <p class="small" style="margin:0">Lệ phí <b>${esc(fmtMoney(settings.feePerPlayer))}/VĐV</b>${settings.feeNote ? ` (${esc(settings.feeNote)})` : ''}. Hồ sơ ${reg.players.length > 1 ? 'đôi gồm 2 VĐV, chuyển một lần cho cả hai' : 'này'}: <b>${esc(fmtMoney(fee))}</b>.</p>
+        <a class="pay-qr" href="${esc(qr)}" target="_blank" rel="noopener"><img src="${esc(qr)}" alt="Mã QR chuyển khoản ${esc(fmtMoney(fee))}" loading="lazy"></a>
+        <p class="muted small center" style="margin:0">Mở app ngân hàng, quét mã QR là điền sẵn số tiền và nội dung. Đang xem trên điện thoại: bấm giữ ảnh QR để lưu, rồi chọn ảnh trong app ngân hàng.</p>
+        <div class="pay-rows">
+          ${row('Ngân hàng', settings.bankName || settings.bankCode)}
+          ${row('Số tài khoản', settings.bankAccount, settings.bankAccount)}
+          ${row('Chủ tài khoản', settings.bankHolder)}
+          ${row('Số tiền', fmtMoney(fee), String(fee))}
+          ${row('Nội dung', content, content)}
+        </div>
+        <p class="note" style="margin:0">Ghi đúng nội dung <b>${esc(content)}</b> để BTC đối chiếu. Khi nhận được tiền, BTC chuyển hồ sơ sang “Đã xác nhận tham gia”.</p>
+      </section>`;
+  }
+
   function draw() {
     if (loadError) {
       el.innerHTML = `<div class="container narrow"><div class="card"><p>${esc(loadError)}</p></div></div>`;
@@ -91,6 +114,7 @@ export function render(el, { params, query }) {
           </div>
         </section>
         ${!confirmed ? '<p class="muted small">BTC sẽ duyệt và chuyển hồ sơ sang “Đã xác nhận tham gia”. Trang này tự cập nhật.</p>' : ''}
+        ${!confirmed && paymentReady(settings) && regFee(settings, reg) > 0 ? payHtml() : ''}
 
         ${reg.players.map(passHtml).join('')}
 
@@ -118,6 +142,11 @@ export function render(el, { params, query }) {
   }
 
   el.addEventListener('click', async (e) => {
+    const copy = e.target.closest('[data-copy]')?.dataset.copy;
+    if (copy !== undefined) {
+      try { await navigator.clipboard.writeText(copy); toast('Đã sao chép.'); } catch { toast(copy); }
+      return;
+    }
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     const canvas = el.querySelector('canvas.poster-preview');

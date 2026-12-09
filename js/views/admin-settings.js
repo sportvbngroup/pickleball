@@ -71,6 +71,22 @@ export function render(el) {
             ${text('checkinNote', 'Hướng dẫn check-in (hiện ở hồ sơ và email)', '', 'textarea')}
           </section>
           <section class="card stack">
+            <h2>Lệ phí và tài khoản nhận tiền</h2>
+            <div class="grid-2">
+              ${text('feePerPlayer', 'Lệ phí mỗi VĐV (đồng)', '0 = miễn phí, ẩn phần chuyển khoản.', 'number')}
+              ${text('feeNote', 'Ghi chú lệ phí', 'Ví dụ: bao gồm gala')}
+            </div>
+            <div class="grid-2">
+              ${text('bankCode', 'Mã ngân hàng (cho mã QR)', 'Ví dụ: ACB, Vietcombank, MBBank, Techcombank.')}
+              ${text('bankName', 'Tên ngân hàng hiển thị')}
+            </div>
+            <div class="grid-2">
+              ${text('bankAccount', 'Số tài khoản')}
+              ${text('bankHolder', 'Chủ tài khoản')}
+            </div>
+            ${text('transferPrefix', 'Tiền tố nội dung chuyển khoản', 'Nội dung = tiền tố + mã VĐV, ví dụ VBN DNN0001 DNN0002.')}
+          </section>
+          <section class="card stack">
             <h2>Email tự động</h2>
             ${text('mailEndpoint', 'Địa chỉ Apps Script gửi thư (Web app URL)', 'Dán URL kết thúc bằng /exec sau khi Deploy Apps Script. Xem docs/huong-dan-vbn-open.md.', 'url')}
             ${text('notifyEmail', 'Email BTC nhận thông báo hồ sơ tài trợ mới', '', 'email')}
@@ -155,8 +171,9 @@ export function render(el) {
     const f = el.querySelector('[data-settings]');
     if (!f) return {};
     const out = {};
-    ['name', 'organizer', 'tagline', 'dateText', 'venue', 'venueMap', 'intro', 'hotline', 'contactEmail', 'checkinNote', 'mailEndpoint', 'notifyEmail', 'posterTagline', 'sponsorIntro']
+    ['name', 'organizer', 'tagline', 'dateText', 'venue', 'venueMap', 'feeNote', 'bankCode', 'bankName', 'bankAccount', 'bankHolder', 'transferPrefix', 'intro', 'hotline', 'contactEmail', 'checkinNote', 'mailEndpoint', 'notifyEmail', 'posterTagline', 'sponsorIntro']
       .forEach((k) => { out[k] = f.elements[k].value.trim(); });
+    out.feePerPlayer = Math.max(0, Math.round(Number(f.elements.feePerPlayer.value) || 0));
     out.registrationOpen = f.elements.registrationOpen.checked;
     out.newbieMode = f.elements.newbieMode.value;
     out.posterStyle = f.elements.posterMode.value === 'frame' ? 'frame' : 'classic';

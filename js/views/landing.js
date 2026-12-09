@@ -86,6 +86,7 @@ export function render(el) {
         <section class="section">
           <p class="muted">${esc(s.intro)}</p>
           <h2 class="section-title">Hạng mục thi đấu</h2>
+          ${Number(s.feePerPlayer) > 0 ? `<p class="fee-line">Lệ phí <b>${esc(fmtMoney(s.feePerPlayer))}/VĐV</b>${s.feeNote ? ` · ${esc(s.feeNote)}` : ''}</p>` : ''}
           <div class="grid-3">
             ${cats.map((c) => `
               <a class="cat-card" href="#/dang-ky/${c.id}">
@@ -113,6 +114,7 @@ export function render(el) {
           <div class="steps">
             <div class="step"><b>Điền form</b><span class="muted small">Họ tên, số điện thoại, email và ảnh cá nhân của từng VĐV.</span></div>
             <div class="step"><b>Nhận mã VĐV</b><span class="muted small">Mỗi VĐV có mã riêng và mã QR, gửi kèm email xác nhận.</span></div>
+            <div class="step"><b>Đóng lệ phí</b><span class="muted small">Quét mã QR chuyển khoản trên trang hồ sơ, số tiền và nội dung điền sẵn.</span></div>
             <div class="step"><b>Tải poster</b><span class="muted small">Poster có ảnh và tên của bạn, sẵn để đăng Facebook, Zalo.</span></div>
             <div class="step"><b>Check-in tại sân</b><span class="muted small">Đưa mã QR cho BTC quét. Mỗi VĐV check-in riêng.</span></div>
           </div>

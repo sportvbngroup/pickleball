@@ -1,4 +1,4 @@
-import { esc, icon, toast, safeImg } from '../dom.js';
+import { esc, icon, toast, safeImg, fmtMoney } from '../dom.js';
 import { watchSettings, submitRegistration, getRegistration, savePhoto, requestMail, StoreError } from '../store.js';
 import { categories, category as catInfo, CATEGORY_IDS } from '../core/settings.js';
 import { validatePlayers, randomId } from '../core/registration.js';
@@ -120,6 +120,7 @@ export function render(el, { params }) {
             </div>
           </fieldset>
           ${Array.from({ length: cat.size }, (_, i) => playerCard(i, cat.size)).join('')}
+          ${Number(settings.feePerPlayer) > 0 ? `<div class="info small">Lệ phí <b>${esc(fmtMoney(settings.feePerPlayer))}/VĐV</b>${settings.feeNote ? ` (${esc(settings.feeNote)})` : ''}${cat.size === 2 ? `, cả đôi <b>${esc(fmtMoney(settings.feePerPlayer * 2))}</b>` : ''}. Gửi đăng ký xong, trang hồ sơ hiện mã QR chuyển khoản ${esc(settings.bankCode)} kèm sẵn số tiền và nội dung.</div>` : ''}
           <label class="check"><input type="checkbox" name="consent" ${draft.consent ? 'checked' : ''}>
             <span>Tôi xác nhận thông tin trên là đúng và đồng ý để BTC dùng ảnh, tên ${cat.size === 2 ? 'của cả hai VĐV ' : ''}trên poster và kênh truyền thông của giải.</span></label>
           ${errFor(-1, 'consent') ? '<span class="field-error">Vui lòng tích ô xác nhận.</span>' : ''}

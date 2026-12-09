@@ -364,3 +364,9 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .site-credit a { color: var(--red); font-weight: 700; }
 .hero-title { margin: 0 0 20px; line-height: 0; }
 .hero-title img { display: block; width: min(100%, 440px); height: auto; background: #fff; border-radius: 16px; padding: 14px 18px; box-sizing: border-box; box-shadow: 0 8px 24px rgba(0,0,0,.15); }
+.pay-qr { display: block; width: min(100%, 280px); margin: 0 auto; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+.pay-qr img { display: block; width: 100%; height: auto; min-height: 120px; }
+.pay-rows { display: grid; gap: 2px; }
+.pay-row { display: grid; grid-template-columns: 96px 1fr auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.pay-row b { overflow-wrap: anywhere; color: var(--navy); }
+.fee-line { margin: -4px 0 12px; color: var(--navy); }
