@@ -12,7 +12,7 @@ service cloud.firestore {
     }
     function isFirstAdmin() {
       return signedIn()
-        && request.auth.token.email == 'tcaoadm@gmail.com'
+        && request.auth.token.email in ['sport.vbngroup@gmail.com', 'tcaoadm@gmail.com']
         && request.auth.token.email_verified == true;
     }
     function rolePath() {

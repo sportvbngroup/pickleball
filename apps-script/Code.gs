@@ -17,7 +17,8 @@ const CONFIG = {
   PROJECT_ID: 'dai-chien-ceo-pickleball',
   API_KEY: 'AIzaSyCTAWpr1KQLv-4HWygU1abY7p0wESYD9kg', // khoá web công khai của Firebase, dùng để kiểm tra đăng nhập quản trị viên
   EVENT_ID: 'vbn-open',
-  ADMIN_EMAIL: 'tcaoadm@gmail.com',
+  ADMIN_EMAIL: 'sport.vbngroup@gmail.com',
+  ADMIN_EMAILS: ['sport.vbngroup@gmail.com', 'tcaoadm@gmail.com'],
   SITE_URL: 'https://pickleball.tcaoadm.com/',
 };
 
@@ -83,7 +84,7 @@ function requireAdmin_(idToken) {
   });
   const user = (JSON.parse(res.getContentText()).users || [])[0];
   if (!user) throw new Error('Phiên đăng nhập hết hạn. Tải lại trang rồi thử lại.');
-  if (user.email === CONFIG.ADMIN_EMAIL && user.emailVerified) return;
+  if (CONFIG.ADMIN_EMAILS.indexOf(String(user.email || '').toLowerCase()) >= 0 && user.emailVerified) return;
   const role = fsGet_('roles/' + user.localId);
   if (!role || role.role !== 'admin') throw new Error('Chỉ quản trị viên được gửi lại thư.');
 }

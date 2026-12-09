@@ -1,4 +1,4 @@
-import { firebaseConfig, ADMIN_EMAIL } from './firebase-config.js';
+import { firebaseConfig, ADMIN_EMAILS } from './firebase-config.js';
 import { usernameToEmail, isAccountEmail, emailToUsername, authErrorText } from './core/accounts.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/11.0.2';
@@ -95,7 +95,7 @@ export async function initFirebase() {
 }
 
 async function resolveRole(user) {
-  if (user.email === ADMIN_EMAIL && user.emailVerified) return 'admin';
+  if (ADMIN_EMAILS.includes(String(user.email || '').toLowerCase()) && user.emailVerified) return 'admin';
   const { doc, getDoc, setDoc, deleteDoc, serverTimestamp } = fb.fsMod;
   try {
     const snap = await getDoc(doc(fb.db, 'roles', user.uid));

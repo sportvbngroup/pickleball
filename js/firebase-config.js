@@ -11,7 +11,10 @@ export const firebaseConfig = {
 };
 
 // Tài khoản Google luôn là quản trị viên. Phải trùng với email trong firestore.rules và Apps Script.
-export const ADMIN_EMAIL = 'tcaoadm@gmail.com';
+// Quản trị viên chính (luôn toàn quyền). Từ 09/12/2026 tài khoản chính của giải là sport.vbngroup@gmail.com;
+// tcaoadm@gmail.com giữ quyền trong lúc chuyển giao.
+export const ADMIN_EMAILS = ['sport.vbngroup@gmail.com', 'tcaoadm@gmail.com'];
+export const ADMIN_EMAIL = ADMIN_EMAILS[0];
 
 // Mã giải trong Firestore. Đổi mã này khi tổ chức mùa giải mới để dữ liệu cũ vẫn giữ nguyên.
 export const EVENT_ID = 'vbn-open';

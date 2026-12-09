@@ -3,7 +3,7 @@ import { isAdmin, session, ROLE_LABEL, createManagedAccount, changeMyPassword } 
 import { watchRoles, watchPendingRoles, watchInvites, setRole, removeRole, dismissPending, addInvite, removeInvite } from '../store.js';
 import { validateUsername, validatePassword, generatePassword, normalizeUsername } from '../core/accounts.js';
 import { isValidEmail, normalizeEmail } from '../core/registration.js';
-import { ADMIN_EMAIL } from '../firebase-config.js';
+import { ADMIN_EMAILS } from '../firebase-config.js';
 
 export function render(el) {
   if (!isAdmin()) { el.innerHTML = '<div class="container"><div class="card">Chỉ quản trị viên xem được mục này.</div></div>'; return null; }
@@ -30,7 +30,7 @@ export function render(el) {
     el.innerHTML = `
       <div class="container narrow stack">
         <h1>Tài khoản</h1>
-        <p class="muted small">Quản trị viên chính: ${esc(ADMIN_EMAIL)} (luôn có toàn quyền). Nhân sự check-in chỉ tra cứu và check-in VĐV; quản trị viên làm được mọi việc.</p>
+        <p class="muted small">Quản trị viên chính: ${esc(ADMIN_EMAILS.join(', '))} (luôn có toàn quyền). Nhân sự check-in chỉ tra cứu và check-in VĐV; quản trị viên làm được mọi việc.</p>
 
         <section class="card stack">
           <h2>${icon('mail')} Thêm bằng Gmail</h2>
@@ -116,7 +116,7 @@ export function render(el) {
       const email = normalizeEmail(f.elements.email.value);
       inviteErr = '';
       if (!isValidEmail(email)) inviteErr = 'Email chưa đúng.';
-      else if (email === ADMIN_EMAIL) inviteErr = 'Đây là quản trị viên chính, đã có toàn quyền.';
+      else if (ADMIN_EMAILS.includes(email)) inviteErr = 'Đây là quản trị viên chính, đã có toàn quyền.';
       else if (roles.some((r) => String(r.email || '').toLowerCase() === email)) inviteErr = 'Gmail này đã có quyền. Đổi quyền ở danh sách bên dưới.';
       if (inviteErr) { draw(); return; }
       try {
