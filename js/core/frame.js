@@ -10,8 +10,9 @@ export const FRAME_H = 1350;
 // lấy cùng mẫu, thay nhãn nội dung). Ảnh VĐV đặt thành thẻ ảnh ở khoảng trống giữa khung, đôi thì mỗi người một bên.
 // Khung có ô ảnh (PNG trong suốt hoặc ô trắng) vẫn dùng được khi BTC tải lên trong Cài đặt.
 const DEFAULT_HAS_HOLE = { DN: false, DNN: false, NB: false };
-const DEFAULT_URL = (cat) => `assets/poster/frame-${cat}.jpg`;
-const DEFAULT_HOLE_URL = (cat) => `assets/poster/frame-${cat}-hole.png`;
+const FRAME_VERSION = '20261209c'; // đổi khi thay file khung mặc định để trình duyệt tải lại
+export const DEFAULT_URL = (cat) => `assets/poster/frame-${cat}.jpg?v=${FRAME_VERSION}`;
+const DEFAULT_HOLE_URL = (cat) => `assets/poster/frame-${cat}-hole.png?v=${FRAME_VERSION}`;
 // Khung mở: vùng trống giữa tiêu đề và dải "VẬN ĐỘNG VIÊN CHÍNH THỨC".
 export const OPEN_AREA = { x: 90, y: 412, w: 900, h: 552 };
 const OPEN_NAME_BAND = { top: 1032, bottom: 1106 };
@@ -92,8 +93,8 @@ export async function loadFrame(cat, getAsset) {
 // Ảnh gốc (có nền): chia đôi ô, không chồng lên nhau.
 export function slotRect(frame, size, idx, opaque) {
   const box = frame.box;
-  if (frame.kind === 'open' && opaque) {
-    // Thẻ ảnh dọc 4:5 đặt trên nền khung.
+  if (frame.kind === 'open') {
+    // Thẻ ảnh dọc 4:5 đặt trên nền khung (ảnh tách nền cũng nằm trong thẻ nền trắng).
     if (size < 2) {
       const h = box.h - 16;
       const w = Math.round(h * 0.8);
@@ -144,8 +145,8 @@ function roundPath(ctx, x, y, w, h, r) {
 }
 
 // Vẽ ảnh một VĐV lên poster theo kiểu khung.
-export function drawPlayer(ctx, frame, img, slot, opaque) {
-  if (frame.kind === 'open' && opaque) {
+export function drawPlayer(ctx, frame, img, slot) {
+  if (frame.kind === 'open') {
     withCard(ctx, slot, () => (img ? drawInSlot(ctx, img, slot, true) : drawSilhouette(ctx, slot)));
     return;
   }

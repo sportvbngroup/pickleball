@@ -4,7 +4,7 @@ import { watchSettings, saveSettings, getAsset, saveAsset, resetDemo, getMainSpo
 import { randomId } from '../core/registration.js';
 import { compressLogo, compressPosterBg } from '../core/image.js';
 import { renderPoster } from '../core/poster.js';
-import { prepareCustomFrame, frameAssetName, holeAssetName } from '../core/frame.js';
+import { prepareCustomFrame, frameAssetName, holeAssetName, DEFAULT_URL as defaultFrameUrl } from '../core/frame.js';
 import { loadImageFromFile } from '../core/image.js';
 import { categoryName, CATEGORY_IDS } from '../core/settings.js';
 
@@ -88,7 +88,7 @@ export function render(el) {
               <label class="check"><input type="checkbox" name="posterCutout" ${settings.posterCutout ? 'checked' : ''}><span><b>Tự tách nền ảnh VĐV</b> (tải bộ tách nền ~55 MB lần đầu trên máy VĐV). Tắt thì ảnh giữ nguyên nền; VĐV gửi ảnh PNG đã tách nền sẵn thì vẫn dùng được.</span></label>
               <div class="frame-grid">${CATEGORY_IDS.map((c) => `
                 <div class="frame-item">
-                  <img src="${safeImg(frames[c]) || `assets/poster/frame-${c}.jpg`}" alt="Khung ${esc(categoryName(c))}">
+                  <img src="${safeImg(frames[c]) || defaultFrameUrl(c)}" alt="Khung ${esc(categoryName(c))}">
                   <div class="small"><b>${esc(categoryName(c))}</b><br><span class="muted">${frames[c] ? 'BTC tải lên' : 'Mặc định'}</span></div>
                   <label class="btn btn-small btn-ghost">Thay<input type="file" accept="image/png,image/jpeg,image/webp" data-frame="${c}" hidden></label>
                   ${frames[c] ? `<button type="button" class="btn btn-small btn-ghost" data-frame-reset="${c}">Mặc định</button>` : ''}

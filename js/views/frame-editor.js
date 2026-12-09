@@ -124,7 +124,7 @@ export async function openFramePhoto(file, { category, size, idx, partner = '', 
       ctx.setTransform(k, 0, 0, k, -view.x * k, -view.y * k);
       const open = frame.kind === 'open';
       if (open) ctx.drawImage(frame.overlay, view.x, view.y, view.w, view.h, view.x, view.y, view.w, view.h);
-      if (partnerSlot) drawPlayer(ctx, frame, partnerImg, partnerSlot, partnerOpaque);
+      if (partnerSlot) drawPlayer(ctx, frame, partnerImg, partnerSlot);
       const img = curImg();
       const slot = curSlot();
       const paint = () => {
@@ -138,7 +138,7 @@ export async function openFramePhoto(file, { category, size, idx, partner = '', 
           ctx.globalAlpha = 1;
         }
       };
-      if (open && mode !== 'cut') {
+      if (open) {
         withCard(ctx, slot, paint);
       } else {
         ctx.save();
@@ -149,7 +149,7 @@ export async function openFramePhoto(file, { category, size, idx, partner = '', 
         ctx.restore();
       }
       if (!open) ctx.drawImage(frame.overlay, view.x, view.y, view.w, view.h, view.x, view.y, view.w, view.h);
-      if (partnerSlot && !(open && mode !== 'cut')) {
+      if (partnerSlot && !open) {
         ctx.save();
         ctx.setLineDash([12, 8]);
         ctx.lineWidth = 4;

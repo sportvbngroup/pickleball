@@ -163,7 +163,7 @@ async function renderFramePoster(canvas, { reg, photos, sponsorLogo, getAsset })
   if (frame.kind === 'open') ctx.drawImage(frame.overlay, 0, 0, POSTER_W, POSTER_H);
   reg.players.forEach((_, i) => {
     const opaque = !photos[i] || isOpaquePhoto(photos[i]);
-    drawPlayer(ctx, frame, photoImgs[i], slotRect(frame, size, i, opaque), opaque);
+    drawPlayer(ctx, frame, photoImgs[i], slotRect(frame, size, i, opaque));
   });
   if (frame.kind !== 'open') ctx.drawImage(frame.overlay, 0, 0, POSTER_W, POSTER_H);
 
