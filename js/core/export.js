@@ -1,6 +1,6 @@
 // Dựng bảng để xuất Excel/CSV. Mỗi trang tính là mảng hàng, hàng đầu là tiêu đề.
 import { categoryName, REG_STATUS, SPONSOR_STATUS, MAIL_STATUS } from './settings.js';
-import { PAY_STATUS } from './payment.js';
+import { PAY_STATUS, ledgerEntries, paymentSummary } from './payment.js';
 import { toDate } from '../dom.js';
 import { loadScript, XLSX_LIB } from '../lib-loader.js';
 
@@ -49,6 +49,39 @@ export function sponsorRows(list, settingsLabel) {
 }
 
 // CSV có BOM để Excel đọc đúng tiếng Việt.
+// Sổ thu lệ phí: trang Tổng hợp + trang Giao dịch (để đối chiếu sao kê ngân hàng).
+const vnTime = (ms) => {
+  if (!ms) return '';
+  const d = new Date(ms + 7 * 3600e3);
+  const p = (x) => String(x).padStart(2, '0');
+  return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`;
+};
+
+export function ledgerSheets(payments, regs, settings) {
+  const sum = paymentSummary(regs, settings);
+  const entries = ledgerEntries(payments, regs);
+  const total = (f) => entries.filter(f).reduce((a, x) => a + x.amount, 0);
+  const summary = [
+    ['Chỉ tiêu', 'Giá trị'],
+    ['Lệ phí mỗi VĐV (đ)', Number(settings.feePerPlayer) || 0],
+    ['Tổng phải thu (đ)', sum.due],
+    ['Đã nhận, đã khớp hồ sơ (đ)', sum.received],
+    ['Còn thiếu (đ)', sum.remaining],
+    ['Đóng dư (đ)', sum.over],
+    ['Hồ sơ đã đóng đủ', sum.counts.paid],
+    ['Hồ sơ đóng thiếu', sum.counts.partial],
+    ['Hồ sơ chưa đóng', sum.counts.unpaid],
+    ['Tiền vào qua SePay (đ)', total((x) => x.source === 'SePay' && x.status !== 'Bỏ qua')],
+    ['  trong đó chưa khớp hồ sơ (đ)', total((x) => x.source === 'SePay' && x.status === 'Chưa khớp')],
+    ['BTC ghi tay (tiền mặt, điều chỉnh) (đ)', total((x) => x.source === 'Ghi tay')],
+    ['Tài khoản nhận', `${settings.bankCode || ''} ${settings.bankAccount || ''} – ${settings.bankHolder || ''}`.trim()],
+    ['Xuất lúc', vnTime(Date.now())],
+  ];
+  const ledger = [['Thời gian (giờ VN)', 'Nguồn', 'Số tiền (đ)', 'Nội dung chuyển khoản', 'Mã tham chiếu NH', 'Ngân hàng', 'Số TK nhận', 'Trạng thái', 'Mã VĐV', 'VĐV', 'Ghi chú'],
+    ...entries.map((x) => [vnTime(x.t), x.source, x.amount, x.content, x.ref, x.bank, x.account, x.status, x.codes, x.names, x.note])];
+  return { 'Tổng hợp': summary, 'Sổ giao dịch': ledger };
+}
+
 export function toCsv(rows) {
   const cell = (v) => {
     const s = String(v ?? '');

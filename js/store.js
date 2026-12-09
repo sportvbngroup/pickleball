@@ -488,6 +488,14 @@ export function watchPayments(cb) {
   });
 }
 
+// Toàn bộ nhật ký giao dịch SePay (không giới hạn), dùng khi xuất sổ thu.
+export async function listAllPayments() {
+  if (session.demo) return Object.values(demoLoad().payments || {});
+  const fs = await fsReady();
+  const snap = await fs.getDocs(col(fs, 'payments'));
+  return snap.docs.map(withId);
+}
+
 export async function updatePaymentLog(id, patch) {
   if (session.demo) {
     const db = demoLoad();

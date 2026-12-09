@@ -3,14 +3,14 @@ import { isAdmin } from '../firebase.js';
 import {
   watchRegistrations, watchCheckins, watchSettings, updateRegistration, deleteRegistration,
   requestMail, getPhoto, savePhoto, getAsset, getMainSponsorLogo, checkIn, undoCheckIn,
-  savePayment, watchPayments, updatePaymentLog, demoIncomingTransfer,
+  savePayment, watchPayments, updatePaymentLog, demoIncomingTransfer, listAllPayments,
 } from '../store.js';
 import { session } from '../firebase.js';
-import { PAY_STATUS, paymentInfo, applyTransfer, setReceived, extractCodes } from '../core/payment.js';
+import { PAY_STATUS, paymentInfo, applyTransfer, setReceived, extractCodes, paymentSummary } from '../core/payment.js';
 import { CATEGORY_IDS, categoryName, REG_STATUS, MAIL_STATUS } from '../core/settings.js';
 import { filterRegs, filterPlayers, flattenPlayers, byCode } from '../core/stats.js';
 import { validatePlayers, posterReady } from '../core/registration.js';
-import { playerRows, teamRows, toCsv, xlsxBlob, stamp } from '../core/export.js';
+import { playerRows, teamRows, toCsv, xlsxBlob, stamp, ledgerSheets } from '../core/export.js';
 import { renderPoster, posterBlob, posterFilename } from '../core/poster.js';
 import { siteUrl } from '../lib-loader.js';
 import { pickPlayerPhoto } from './photo-pick.js';
@@ -151,15 +151,20 @@ export function render(el, { query }) {
 
   // Tổng quan lệ phí + giao dịch SePay chưa khớp hồ sơ nào.
   function paymentsPanel() {
-    const counts = { unpaid: 0, partial: 0, paid: 0 };
-    let received = 0;
-    regs.forEach((r) => { const p = pay(r); counts[p.status] += 1; received += p.amount; });
+    const sum = paymentSummary(regs, settings);
+    const { counts } = sum;
     const unmatched = payments.filter((x) => x.status === 'unmatched');
     const recent = payments.slice(0, 5);
     return `
       <section class="card stack pay-panel">
         <div class="row-between"><h2 style="margin:0">Lệ phí</h2>
-          <span class="small muted">Đã nhận ${esc(fmtMoney(received) || '0 đ')}</span></div>
+          <button type="button" class="btn btn-small btn-navy" data-act="ledger">${icon('download')} Xuất sổ thu</button></div>
+        <div class="pay-totals">
+          <div><span class="muted small">Phải thu</span><b>${esc(fmtMoney(sum.due) || '0 đ')}</b></div>
+          <div><span class="muted small">Đã nhận</span><b style="color:var(--green, #1a7f37)">${esc(fmtMoney(sum.received) || '0 đ')}</b></div>
+          <div><span class="muted small">Còn thiếu</span><b style="color:var(--red)">${esc(fmtMoney(sum.remaining) || '0 đ')}</b></div>
+        </div>
+        ${sum.over ? `<p class="small muted" style="margin:0">Có hồ sơ đóng dư tổng ${esc(fmtMoney(sum.over))}, xem cột Đã nhận trong file xuất.</p>` : ''}
         <div class="row gap">
           ${Object.entries(PAY_STATUS).map(([k, v]) => `<button type="button" class="pill ${k === 'paid' ? 'pill-ok' : k === 'partial' ? 'pill-warn' : 'pill-red'}" data-act="pay-filter" data-pay="${k}" style="cursor:pointer;border:0">${esc(v)}: ${counts[k]}</button>`).join('')}
         </div>
@@ -349,6 +354,14 @@ export function render(el, { query }) {
     if (act === 'more') { limit += PAGE; draw(); return; }
     if (act === 'clear-mail') { f.mail = ''; draw(); return; }
     if (act === 'xlsx' || act === 'csv') { doExport(act); return; }
+    if (act === 'ledger') {
+      btn.disabled = true;
+      try {
+        const all = await listAllPayments();
+        downloadBlob(await xlsxBlob(ledgerSheets(all, regs, settings)), `So-thu-le-phi-${stamp()}.xlsx`);
+      } catch (err) { console.error(err); toast(`Chưa xuất được: ${err.message}`, 'error'); } finally { btn.disabled = false; }
+      return;
+    }
     if (act === 'pay-filter') { f.pay = f.pay === btn.dataset.pay ? '' : btn.dataset.pay; limit = PAGE; draw(); return; }
     if (act === 'assign' || act === 'ignore') {
       const row = btn.closest('[data-log]');

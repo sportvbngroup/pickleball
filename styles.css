@@ -377,3 +377,6 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .rules-text { line-height: 1.65; }
 div.cat-card { cursor: default; opacity: .75; }
 div.cat-card .go { color: var(--muted, #5b6474); }
+.pay-totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pay-totals > div { display: flex; flex-direction: column; gap: 2px; background: var(--bg-soft, #f6f7f9); border-radius: 10px; padding: 8px 10px; }
+.pay-totals b { font-size: 1.05rem; }

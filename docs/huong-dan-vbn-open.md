@@ -98,6 +98,7 @@ Giao dịch SePay gửi lại (retry) không bị cộng hai lần (khoá theo m
 | Thêm lời nhắn vào email xác nhận | Email tự động → Lời nhắn thêm |
 | Logo, ảnh tên giải, khung poster | Logo và poster |
 | Gói tài trợ, số suất, quyền lợi | Gói tài trợ |
+| Xem tổng phải thu / đã nhận / còn thiếu, xuất sổ thu đối chiếu sao kê | mục Vận động viên → khung Lệ phí → Xuất sổ thu |
 | Nhà tài trợ hiện trên trang chủ | mục Nhà tài trợ (không nằm trong Cài đặt) |
 | Thêm/gỡ người quản trị, trọng tài check-in | mục Tài khoản |
 
