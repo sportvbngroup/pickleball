@@ -1,6 +1,6 @@
 import { esc, icon, toast, safeImg, fmtMoney } from '../dom.js';
-import { watchSettings, submitRegistration, getRegistration, savePhoto, requestMail, StoreError } from '../store.js';
-import { categories, category as catInfo, CATEGORY_IDS } from '../core/settings.js';
+import { watchSettings, submitRegistration, getRegistration, savePhoto, requestMail, StoreError, getCategoryCounts } from '../store.js';
+import { categories, category as catInfo, CATEGORY_IDS, registrationIsOpen, deadlineText, categoryFull } from '../core/settings.js';
 import { validatePlayers, randomId } from '../core/registration.js';
 import { pickPlayerPhoto } from './photo-pick.js';
 import { rememberReg } from './my-profiles.js';
@@ -32,6 +32,8 @@ export function render(el, { params }) {
   let formError = null;
   let busy = false;
   let checked = false;
+  let counts = {};
+  getCategoryCounts().then((c) => { counts = c; if (!el.querySelector('form') || !busy) draw(); }).catch(() => {});
 
   // Tải lại trang sau khi đã gửi thành công: mở luôn hồ sơ đã tạo.
   getRegistration(draft.id).then((reg) => {
@@ -99,8 +101,10 @@ export function render(el, { params }) {
 
   function draw() {
     if (!settings || !checked) { el.innerHTML = '<div class="container narrow"><p class="muted">Đang tải…</p></div>'; return; }
+    const open = categories(settings);
+    if (!open.some((c) => c.id === draft.category) && open.length) draft.category = (open.find((c) => !categoryFull(c, counts[c.id])) || open[0]).id;
     const cat = catInfo(draft.category, settings) || catInfo('DN', settings);
-    if (!settings.registrationOpen) {
+    if (!registrationIsOpen(settings) || !open.length) {
       el.innerHTML = `<div class="container narrow"><div class="card stack"><h1>Đã đóng đăng ký</h1>
         <p class="muted">Cổng đăng ký ${esc(settings.name)} hiện đã đóng. Liên hệ BTC nếu cần hỗ trợ${settings.hotline ? `: ${esc(settings.hotline)}` : ''}.</p>
         <a class="btn btn-ghost" href="#/">Về trang chủ</a></div></div>`;
@@ -109,16 +113,19 @@ export function render(el, { params }) {
     el.innerHTML = `
       <div class="container narrow">
         <h1>Đăng ký thi đấu</h1>
-        <p class="muted">${esc(settings.name)} · Điền đủ thông tin, hệ thống cấp mã VĐV ngay sau khi gửi.</p>
+        <p class="muted">${esc(settings.name)} · Điền đủ thông tin, hệ thống cấp mã VĐV ngay sau khi gửi.${deadlineText(settings) ? ` Hạn đăng ký: <b>${esc(deadlineText(settings))}</b>.` : ''}</p>
         <form class="stack" novalidate>
           <fieldset class="field" style="border:0;padding:0;margin:0">
             <legend class="field-label" style="margin-bottom:6px">Hạng mục</legend>
             <div class="cat-picker">
-              ${categories(settings).map((c) => `
-                <label class="cat-opt"><input type="radio" name="category" value="${c.id}" ${c.id === cat.id ? 'checked' : ''}>
-                  <span>${esc(c.name)}<small>${c.size === 2 ? 'Theo đôi' : 'Cá nhân'}</small></span></label>`).join('')}
+              ${open.map((c) => {
+                const full = categoryFull(c, counts[c.id]);
+                return `<label class="cat-opt"><input type="radio" name="category" value="${c.id}" ${c.id === cat.id ? 'checked' : ''}>
+                  <span>${esc(c.name)}<small>${full ? 'Đã đủ' : c.size === 2 ? 'Theo đôi' : 'Cá nhân'}</small></span></label>`;
+              }).join('')}
             </div>
           </fieldset>
+          ${categoryFull(cat, counts[cat.id]) ? `<div class="note">Hạng mục ${esc(cat.name)} đã đủ ${cat.maxTeams} ${cat.size === 2 ? 'đôi' : 'VĐV'}. Chọn hạng mục khác hoặc liên hệ BTC${settings.hotline ? ` ${esc(settings.hotline)}` : ''}.</div>` : ''}
           ${Array.from({ length: cat.size }, (_, i) => playerCard(i, cat.size)).join('')}
           ${Number(settings.feePerPlayer) > 0 ? `<div class="info small">Lệ phí <b>${esc(fmtMoney(settings.feePerPlayer))}/VĐV</b>${settings.feeNote ? ` (${esc(settings.feeNote)})` : ''}${cat.size === 2 ? `, cả đôi <b>${esc(fmtMoney(settings.feePerPlayer * 2))}</b>` : ''}. Gửi đăng ký xong, trang hồ sơ hiện mã QR chuyển khoản ${esc(settings.bankCode)} kèm sẵn số tiền và nội dung.</div>` : ''}
           <label class="check"><input type="checkbox" name="consent" ${draft.consent ? 'checked' : ''}>

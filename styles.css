@@ -372,3 +372,8 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .fee-line { margin: -4px 0 12px; color: var(--navy); }
 .pay-log { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 .pay-panel details summary { cursor: pointer; color: var(--navy); font-weight: 600; }
+
+/* Thể lệ do BTC nhập trong Cài đặt */
+.rules-text { line-height: 1.65; }
+div.cat-card { cursor: default; opacity: .75; }
+div.cat-card .go { color: var(--muted, #5b6474); }

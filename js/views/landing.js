@@ -1,6 +1,6 @@
 import { esc, icon, fmtMoney, safeImg } from '../dom.js';
-import { watchSettings, getAsset, getCachedSettings } from '../store.js';
-import { categories, featuredSorted, packageFull, packageLabel, safeMapUrl, venueEmbedUrl } from '../core/settings.js';
+import { watchSettings, getAsset, getCachedSettings, getCategoryCounts } from '../store.js';
+import { categories, featuredSorted, packageFull, packageLabel, safeMapUrl, venueEmbedUrl, registrationIsOpen, deadlineText, categoryFull } from '../core/settings.js';
 import { sponsorAssetName } from '../store.js';
 import { myRegs } from './my-profiles.js';
 
@@ -11,6 +11,7 @@ export function render(el) {
   // Vẽ ngay bằng cài đặt mặc định/đã có, cập nhật khi Firestore trả về.
   let settings = getCachedSettings();
   let titleImg = '';
+  let counts = {};
   const sponsorLogos = new Map();
 
   function loadSponsorLogos() {
@@ -56,6 +57,12 @@ export function render(el) {
     const s = settings;
     const mine = myRegs();
     const cats = categories(s);
+    const open = registrationIsOpen(s);
+    const deadline = deadlineText(s);
+    const links = [
+      safeLink(s.facebookUrl) ? `<a href="${esc(safeLink(s.facebookUrl))}" target="_blank" rel="noopener">Fanpage</a>` : '',
+      safeLink(s.zaloUrl) ? `<a href="${esc(safeLink(s.zaloUrl))}" target="_blank" rel="noopener">Nhóm Zalo</a>` : '',
+    ].filter(Boolean);
     el.innerHTML = `
       <section class="hero">
         <div class="hero-inner">
@@ -69,7 +76,7 @@ export function render(el) {
               : `<span>${icon('pin')} ${esc(s.venue)}</span>`) : ''}
           </div>
           <div class="hero-cta">
-            ${s.registrationOpen
+            ${open && cats.length
               ? `<a class="btn btn-lg" href="#/dang-ky">${icon('form')} Đăng ký thi đấu</a>`
               : '<span class="btn btn-lg" aria-disabled="true">Đã đóng đăng ký</span>'}
             <a class="btn btn-lg btn-outline" href="#/tai-tro">${icon('gift')} Đăng ký tài trợ</a>
@@ -86,14 +93,17 @@ export function render(el) {
         <section class="section">
           <p class="muted">${esc(s.intro)}</p>
           <h2 class="section-title">Hạng mục thi đấu</h2>
+          ${open && deadline ? `<p class="fee-line">Hạn đăng ký: <b>${esc(deadline)}</b></p>` : ''}
           ${Number(s.feePerPlayer) > 0 ? `<p class="fee-line">Lệ phí <b>${esc(fmtMoney(s.feePerPlayer))}/VĐV</b>${s.feeNote ? ` · ${esc(s.feeNote)}` : ''}</p>` : ''}
           <div class="grid-3">
-            ${cats.map((c) => `
-              <a class="cat-card" href="#/dang-ky/${c.id}">
-                <span class="code">${esc(c.name)}</span>
-                <span class="muted small">${esc(c.desc)} ${c.size === 2 ? 'Đăng ký theo đôi, một người nhập cho cả hai.' : 'Đăng ký cá nhân.'}</span>
-                <span class="go">Đăng ký ${esc(c.name)} →</span>
-              </a>`).join('')}
+            ${cats.map((c) => {
+              const full = categoryFull(c, counts[c.id]);
+              const body = `<span class="code">${esc(c.name)}</span>
+                <span class="muted small">${esc(c.desc)} ${c.size === 2 ? 'Đăng ký theo đôi, một người nhập cho cả hai.' : 'Đăng ký cá nhân.'}${c.maxTeams ? ` Tối đa ${c.maxTeams} ${c.size === 2 ? 'đôi' : 'VĐV'}.` : ''}</span>`;
+              return full || !open
+                ? `<div class="cat-card">${body}<span class="go">${full ? 'Đã đủ số lượng' : 'Đã đóng đăng ký'}</span></div>`
+                : `<a class="cat-card" href="#/dang-ky/${c.id}">${body}<span class="go">Đăng ký ${esc(c.name)} →</span></a>`;
+            }).join('')}
           </div>
         </section>
 
@@ -107,6 +117,11 @@ export function render(el) {
             </div>
             <iframe class="venue-map" title="Bản đồ ${esc(s.venue)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="${esc(venueEmbedUrl(s))}"></iframe>
           </div>
+        </section>` : ''}
+
+        ${String(s.rulesText || '').trim() ? `<section class="section">
+          <h2 class="section-title">Thể lệ và lưu ý</h2>
+          <div class="card rules-text">${esc(s.rulesText.trim()).replace(/\n/g, '<br>')}</div>
         </section>` : ''}
 
         <section class="section">
@@ -140,10 +155,12 @@ export function render(el) {
         <b>${esc(s.name)}</b> · ${esc(s.organizer)}<br>
         ${s.hotline ? `Hotline: <a href="tel:${esc(s.hotline)}">${esc(s.hotline)}</a>` : ''}
         ${s.contactEmail ? ` · <a href="mailto:${esc(s.contactEmail)}">${esc(s.contactEmail)}</a>` : ''}
+        ${links.length ? `<br>${links.join(' · ')}` : ''}
       </footer>`;
   }
 
   draw();
+  getCategoryCounts().then((c) => { counts = c; draw(); }).catch(() => {});
   getAsset('heroTitle').then((d) => { titleImg = safeImg(d); if (titleImg) draw(); }).catch(() => {});
   return watchSettings((s) => { settings = s; loadSponsorLogos(); draw(); });
 }

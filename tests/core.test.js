@@ -80,3 +80,20 @@ test('lệ phí: đọc mã VĐV trong nội dung chuyển khoản và cộng ti
   assert.equal(setReceived(reg, s, 1200000).payment.status, 'paid');
   assert.equal(paymentInfo({ ...reg, payment: { amount: 1200000 } }, { ...s, feePerPlayer: 700000 }).status, 'partial');
 });
+
+test('cấu hình bàn giao: hạn đăng ký, hạng mục, giới hạn số đội', async () => {
+  const m = await import('../js/core/settings.js');
+  const s = m.withDefaults({ registrationDeadline: '2027-01-05T17:00', categoryConfig: { NB: { enabled: false }, DN: { maxTeams: '2', desc: '' } } });
+  assert.equal(new Date(m.deadlineMs(s)).toISOString(), '2027-01-05T10:00:00.000Z');
+  assert.equal(m.registrationIsOpen(s, Date.UTC(2027, 0, 5, 9, 59)), true);
+  assert.equal(m.registrationIsOpen(s, Date.UTC(2027, 0, 5, 10, 0)), false);
+  assert.equal(m.deadlineText(s), '17:00 ngày 05/01/2027');
+  assert.deepEqual(m.categories(s).map((c) => c.id), ['DN', 'DNN']);
+  const dn = m.category('DN', s);
+  assert.equal(dn.desc, m.CATEGORY_BASE.DN.desc);
+  assert.equal(m.categoryFull(dn, 3), false); // 1 đôi + 1 VĐV lẻ
+  assert.equal(m.categoryFull(dn, 4), true);
+  assert.equal(m.categoryFull(m.category('DNN', s), 400), false); // 0 = không giới hạn
+  assert.equal(m.withDefaults({ siteUrl: 'javascript:alert(1)' }).siteUrl, '');
+  assert.equal(m.registrationIsOpen(m.withDefaults({})), true);
+});

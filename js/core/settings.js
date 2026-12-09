@@ -120,7 +120,36 @@ export const DEFAULT_SETTINGS = {
   posterStyle: 'frame',
   sponsorPackages: DEFAULT_PACKAGES,
   sponsorIntro: 'Đồng hành cùng giải để đưa thương hiệu đến cộng đồng pickleball. Mức tài trợ và quyền lợi dưới đây là dự kiến, BTC sẽ trao đổi chi tiết khi liên hệ.',
+  // Cấu hình BTC tự chỉnh trong Cài đặt (thêm 09/12/2026 để bàn giao).
+  registrationDeadline: '', // 'YYYY-MM-DDTHH:mm' giờ Việt Nam; quá hạn thì tự đóng đăng ký
+  categoryConfig: {}, // { DN: { enabled, desc, maxTeams } }
+  rulesText: '', // Thể lệ và lưu ý, hiện trên trang chủ
+  facebookUrl: '',
+  zaloUrl: '',
+  siteUrl: '', // địa chỉ trang dùng trong email (để trống = địa chỉ mặc định trong Apps Script)
+  mailNote: '', // lời nhắn thêm trong email xác nhận đăng ký
+  autoConfirmPaid: true, // đóng đủ lệ phí (SePay) thì tự chuyển hồ sơ sang Đã xác nhận
 };
+
+// Giờ Việt Nam (UTC+7) cho hạn đăng ký nhập dạng 'YYYY-MM-DDTHH:mm'.
+export function deadlineMs(settings) {
+  const m = String(settings?.registrationDeadline || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
+  if (!m) return 0;
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 7, +m[5]);
+}
+
+export const deadlinePassed = (settings, now = Date.now()) => {
+  const d = deadlineMs(settings);
+  return d > 0 && now >= d;
+};
+
+// Cổng đăng ký đang mở: BTC bật và chưa quá hạn.
+export const registrationIsOpen = (settings, now = Date.now()) => Boolean(settings?.registrationOpen) && !deadlinePassed(settings, now);
+
+export function deadlineText(settings) {
+  const m = String(settings?.registrationDeadline || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
+  return m ? `${m[4]}:${m[5]} ngày ${m[3]}/${m[2]}/${m[1]}` : '';
+}
 
 export function withDefaults(saved = {}) {
   const s = { ...DEFAULT_SETTINGS, ...(saved || {}) };
@@ -141,6 +170,17 @@ export function withDefaults(saved = {}) {
   });
   s.feePerPlayer = Math.max(0, Number(s.feePerPlayer) || 0);
   if (!String(s.venueMap || '').trim()) s.venueMap = s.venue === DEFAULT_VENUE ? DEFAULT_VENUE_MAP : '';
+  const cc = s.categoryConfig && typeof s.categoryConfig === 'object' ? s.categoryConfig : {};
+  s.categoryConfig = Object.fromEntries(CATEGORY_IDS.map((id) => {
+    const c = cc[id] || {};
+    return [id, {
+      enabled: c.enabled !== false,
+      desc: String(c.desc || '').trim() || CATEGORY_BASE[id].desc,
+      maxTeams: Math.max(0, Math.floor(Number(c.maxTeams) || 0)),
+    }];
+  }));
+  s.autoConfirmPaid = s.autoConfirmPaid !== false;
+  if (!/^https:\/\/[^\s"'<>]+$/i.test(String(s.siteUrl || ''))) s.siteUrl = '';
   return s;
 }
 
@@ -148,11 +188,20 @@ export function withDefaults(saved = {}) {
 export function category(id, settings = DEFAULT_SETTINGS) {
   const base = CATEGORY_BASE[id];
   if (!base) return null;
-  if (id === 'NB') return { ...base, size: settings.newbieMode === 'pair' ? 2 : 1 };
-  return base;
+  const cfg = settings.categoryConfig?.[id] || {};
+  const out = { ...base, enabled: cfg.enabled !== false, desc: cfg.desc || base.desc, maxTeams: Number(cfg.maxTeams) || 0 };
+  if (id === 'NB') out.size = settings.newbieMode === 'pair' ? 2 : 1;
+  return out;
 }
 
-export const categories = (settings) => CATEGORY_IDS.map((id) => category(id, settings));
+// Hạng mục đang nhận đăng ký (BTC tắt hạng mục nào thì ẩn hạng mục đó).
+export const categories = (settings) => CATEGORY_IDS.map((id) => category(id, settings)).filter((c) => c.enabled);
+
+// Số hồ sơ (đội/cá nhân) đã có, tính từ bộ đếm mã VĐV (bộ đếm đếm số VĐV).
+export const teamsFromCounter = (cat, playersCounted) => Math.floor((Number(playersCounted) || 0) / (cat?.size || 1));
+
+// Hạng mục đã đủ số hồ sơ BTC đặt (0 = không giới hạn).
+export const categoryFull = (cat, playersCounted) => cat.maxTeams > 0 && teamsFromCounter(cat, playersCounted) >= cat.maxTeams;
 
 export const categoryName = (id) => CATEGORY_BASE[id]?.name || id;
 

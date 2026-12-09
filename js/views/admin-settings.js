@@ -6,7 +6,7 @@ import { compressLogo, compressPosterBg } from '../core/image.js';
 import { renderPoster } from '../core/poster.js';
 import { prepareCustomFrame, frameAssetName, holeAssetName, DEFAULT_URL as defaultFrameUrl } from '../core/frame.js';
 import { loadImageFromFile } from '../core/image.js';
-import { categoryName, CATEGORY_IDS } from '../core/settings.js';
+import { categoryName, CATEGORY_IDS, CATEGORY_BASE, deadlinePassed } from '../core/settings.js';
 
 export function render(el) {
   if (!isAdmin()) { el.innerHTML = '<div class="container"><div class="card">Chỉ quản trị viên xem được mục này.</div></div>'; return null; }
@@ -60,10 +60,28 @@ export function render(el) {
             ${text('intro', 'Giới thiệu ngắn trên landing', '', 'textarea')}
             ${text('hotline', 'Hotline BTC', '', 'tel')}
             ${text('contactEmail', 'Email liên hệ của giải', 'Hiện ở landing, chân email và làm địa chỉ trả lời thư.', 'email')}
+            <div class="grid-2">
+              ${text('facebookUrl', 'Link Fanpage', 'Hiện ở chân trang chủ và chân email.', 'url')}
+              ${text('zaloUrl', 'Link nhóm Zalo', 'Ví dụ https://zalo.me/g/…', 'url')}
+            </div>
+            ${text('rulesText', 'Thể lệ và lưu ý (hiện trên trang chủ)', 'Mỗi dòng một ý: giờ tập trung, trang phục, bóng thi đấu, thể thức… Để trống thì ẩn mục này.', 'textarea')}
           </section>
           <section class="card stack">
             <h2>Đăng ký</h2>
             <label class="check"><input type="checkbox" name="registrationOpen" ${settings.registrationOpen ? 'checked' : ''}><span>Mở cổng đăng ký</span></label>
+            <label class="field"><span class="field-label">Hạn đăng ký (giờ Việt Nam)</span>
+              <input name="registrationDeadline" type="datetime-local" value="${esc(settings.registrationDeadline || '')}" style="max-width:260px">
+              <span class="field-hint">Quá giờ này trang tự đóng đăng ký, không cần ai bấm. Để trống = không có hạn.${deadlinePassed(settings) ? ' <b style="color:var(--red)">Đã quá hạn: cổng đăng ký đang đóng.</b>' : ''}</span></label>
+            <div class="field"><span class="field-label">Hạng mục thi đấu</span>
+              ${CATEGORY_IDS.map((id) => {
+                const c = settings.categoryConfig[id];
+                return `<div class="pkg-edit" data-cat="${id}">
+                  <label class="check"><input type="checkbox" data-ck="enabled" ${c.enabled ? 'checked' : ''}><span><b>${esc(CATEGORY_BASE[id].name)}</b>: nhận đăng ký</span></label>
+                  <label class="field"><span class="field-label">Mô tả ngắn</span><input data-ck="desc" value="${esc(c.desc)}"></label>
+                  <label class="field"><span class="field-label">Số ${id === 'NB' && settings.newbieMode !== 'pair' ? 'VĐV' : 'đôi'} tối đa (0 = không giới hạn)</span><input data-ck="maxTeams" type="number" inputmode="numeric" min="0" step="1" value="${esc(c.maxTeams)}" style="max-width:160px"></label>
+                </div>`;
+              }).join('')}
+              <span class="field-hint">Tắt hạng mục thì hạng mục đó ẩn khỏi trang chủ và form. Đủ số lượng thì hạng mục hiện “Đã đủ số lượng” và không nhận thêm.</span></div>
             <label class="field"><span class="field-label">Newbie đăng ký theo</span>
               <select name="newbieMode"><option value="single" ${settings.newbieMode === 'single' ? 'selected' : ''}>Cá nhân (mỗi hồ sơ 1 VĐV)</option>
               <option value="pair" ${settings.newbieMode === 'pair' ? 'selected' : ''}>Đôi (mỗi hồ sơ 2 VĐV)</option></select>
@@ -85,11 +103,14 @@ export function render(el) {
               ${text('bankHolder', 'Chủ tài khoản')}
             </div>
             ${text('transferPrefix', 'Tiền tố nội dung chuyển khoản', 'Nội dung = tiền tố + mã VĐV, ví dụ VBN DNN0001 DNN0002.')}
+            <label class="check"><input type="checkbox" name="autoConfirmPaid" ${settings.autoConfirmPaid ? 'checked' : ''}><span>Đóng đủ lệ phí (SePay báo về) thì tự chuyển hồ sơ sang <b>Đã xác nhận tham gia</b></span></label>
           </section>
           <section class="card stack">
             <h2>Email tự động</h2>
             ${text('mailEndpoint', 'Địa chỉ Apps Script gửi thư (Web app URL)', 'Dán URL kết thúc bằng /exec sau khi Deploy Apps Script. Xem docs/huong-dan-vbn-open.md.', 'url')}
             ${text('notifyEmail', 'Email BTC nhận thông báo hồ sơ tài trợ mới', '', 'email')}
+            ${text('siteUrl', 'Địa chỉ trang dùng trong email', 'Ví dụ https://pickleball.vbngroup.net/ . Đổi tên miền thì sửa ở đây để link trong email trỏ đúng. Để trống = địa chỉ mặc định.', 'url')}
+            ${text('mailNote', 'Lời nhắn thêm trong email xác nhận đăng ký', 'Ví dụ: giờ tập trung, link nhóm Zalo, lưu ý mang giày. Để trống thì không thêm.', 'textarea')}
           </section>
           <section class="card stack">
             <h2>Logo và poster</h2>
@@ -171,8 +192,15 @@ export function render(el) {
     const f = el.querySelector('[data-settings]');
     if (!f) return {};
     const out = {};
-    ['name', 'organizer', 'tagline', 'dateText', 'venue', 'venueMap', 'feeNote', 'bankCode', 'bankName', 'bankAccount', 'bankHolder', 'transferPrefix', 'intro', 'hotline', 'contactEmail', 'checkinNote', 'mailEndpoint', 'notifyEmail', 'posterTagline', 'sponsorIntro']
+    ['name', 'organizer', 'tagline', 'dateText', 'venue', 'venueMap', 'feeNote', 'bankCode', 'bankName', 'bankAccount', 'bankHolder', 'transferPrefix', 'intro', 'hotline', 'contactEmail', 'checkinNote', 'mailEndpoint', 'notifyEmail', 'posterTagline', 'sponsorIntro',
+      'facebookUrl', 'zaloUrl', 'rulesText', 'registrationDeadline', 'siteUrl', 'mailNote']
       .forEach((k) => { out[k] = f.elements[k].value.trim(); });
+    out.autoConfirmPaid = Boolean(f.elements.autoConfirmPaid?.checked);
+    out.categoryConfig = Object.fromEntries([...f.querySelectorAll('[data-cat]')].map((row) => [row.dataset.cat, {
+      enabled: row.querySelector('[data-ck=enabled]').checked,
+      desc: row.querySelector('[data-ck=desc]').value.trim(),
+      maxTeams: Math.max(0, Math.floor(Number(row.querySelector('[data-ck=maxTeams]').value) || 0)),
+    }]));
     out.feePerPlayer = Math.max(0, Math.round(Number(f.elements.feePerPlayer.value) || 0));
     out.registrationOpen = f.elements.registrationOpen.checked;
     out.newbieMode = f.elements.newbieMode.value;
@@ -278,6 +306,11 @@ export function render(el) {
     readPackages();
     const patch = { ...readSimple(), sponsorPackages: packages.filter((p) => p.name) };
     if (!patch.name) { toast('Tên giải không được trống.', 'error'); return; }
+    if (!Object.values(patch.categoryConfig).some((c) => c.enabled)) { toast('Cần bật ít nhất một hạng mục.', 'error'); return; }
+    for (const [k, label] of [['facebookUrl', 'Link Fanpage'], ['zaloUrl', 'Link nhóm Zalo'], ['siteUrl', 'Địa chỉ trang']]) {
+      if (patch[k] && !/^https:\/\/[^\s"'<>]+$/i.test(patch[k])) { toast(`${label} phải bắt đầu bằng https://`, 'error'); return; }
+    }
+    if (patch.siteUrl && !patch.siteUrl.endsWith('/')) patch.siteUrl += '/';
     if (patch.mailEndpoint && !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(patch.mailEndpoint)) {
       toast('URL Apps Script phải có dạng https://script.google.com/macros/s/…/exec', 'error');
       return;

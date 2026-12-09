@@ -79,6 +79,32 @@ hiện “Đã có nhà tài trợ” và không nhận đăng ký mới. Hồ s
 
 Giao dịch SePay gửi lại (retry) không bị cộng hai lần (khoá theo mã giao dịch SePay). Đủ tiền thì VĐV nhận thư “Đã nhận lệ phí”.
 
+## 4d. Việc BTC tự làm trong Cài đặt (không cần sửa code)
+
+Đăng nhập tài khoản quản trị → **Cài đặt**. Mọi thay đổi có hiệu lực ngay sau khi bấm **Lưu cài đặt**.
+
+| Muốn làm | Chỗ chỉnh trong Cài đặt |
+| --- | --- |
+| Đổi tên giải, khẩu hiệu, ngày, sân, link Google Maps | Thông tin giải |
+| Hotline, email liên hệ, link Fanpage, nhóm Zalo | Thông tin giải (hiện ở chân trang chủ và chân email) |
+| Thể lệ, giờ tập trung, lưu ý trang phục | Thông tin giải → Thể lệ và lưu ý |
+| Mở/đóng đăng ký ngay | Đăng ký → Mở cổng đăng ký |
+| Hẹn giờ tự đóng đăng ký | Đăng ký → Hạn đăng ký (giờ Việt Nam) |
+| Tắt một hạng mục, đổi mô tả, giới hạn số đôi | Đăng ký → Hạng mục thi đấu |
+| Newbie đăng ký cá nhân hay theo đôi | Đăng ký → Newbie đăng ký theo |
+| Lệ phí, tài khoản nhận tiền, nội dung chuyển khoản | Lệ phí và tài khoản nhận tiền |
+| Tự xác nhận hồ sơ khi SePay báo đã đóng đủ | Lệ phí → ô tự chuyển sang Đã xác nhận |
+| Đổi tên miền: link trong email | Email tự động → Địa chỉ trang dùng trong email |
+| Thêm lời nhắn vào email xác nhận | Email tự động → Lời nhắn thêm |
+| Logo, ảnh tên giải, khung poster | Logo và poster |
+| Gói tài trợ, số suất, quyền lợi | Gói tài trợ |
+| Nhà tài trợ hiện trên trang chủ | mục Nhà tài trợ (không nằm trong Cài đặt) |
+| Thêm/gỡ người quản trị, trọng tài check-in | mục Tài khoản |
+
+Giới hạn số đôi được kiểm tra trên trình duyệt người đăng ký, đủ cho giải cộng đồng; không phải khoá cứng ở máy chủ.
+
+Việc vẫn cần người biết code: đổi bố cục trang, thêm hạng mục mới ngoài Đôi nam / Đôi nam nữ / Newbie, đổi mẫu email, đổi tên miền ở GitHub Pages và Firebase.
+
 ## 5. Chế độ demo
 
 Mở `https://pickleball.tcaoadm.com/?demo=1` để chạy thử toàn bộ luồng mà không ghi lên Firebase: dữ liệu lưu trong trình duyệt, email hiện ở **BTC → Hộp thư demo**.

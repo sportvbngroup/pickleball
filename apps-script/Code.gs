@@ -109,6 +109,10 @@ function settings_() {
     feePerPlayer: s.feePerPlayer === undefined || s.feePerPlayer === null || s.feePerPlayer === '' ? 600000 : Number(s.feePerPlayer) || 0,
     bankAccount: String(s.bankAccount || '10149337'),
     autoConfirmPaid: s.autoConfirmPaid !== false,
+    siteUrl: /^https:\/\/[^\s"'<>]+$/i.test(String(s.siteUrl || '')) ? String(s.siteUrl).replace(/\/?$/, '/') : CONFIG.SITE_URL,
+    mailNote: String(s.mailNote || '').trim(),
+    facebookUrl: /^https:\/\/[^\s"'<>]+$/i.test(String(s.facebookUrl || '')) ? String(s.facebookUrl) : '',
+    zaloUrl: /^https:\/\/[^\s"'<>]+$/i.test(String(s.zaloUrl || '')) ? String(s.zaloUrl) : '',
   };
 }
 
@@ -309,7 +313,7 @@ function applyPaymentToReg_(found, s, txn) {
 }
 
 function sendPaidMail_(reg, id, s, amount) {
-  const link = CONFIG.SITE_URL + '#/ho-so/' + id;
+  const link = s.siteUrl + '#/ho-so/' + id;
   groupByEmail_(reg.players || []).forEach(function (g) {
     if (MailApp.getRemainingDailyQuota() < 1) return;
     const names = g.players.map(function (p) { return p.name; }).join(' và ');
@@ -351,7 +355,18 @@ function shell_(s, body) {
     + '<div style="font-size:24px;font-weight:800">' + esc_(s.name) + '</div></div>'
     + '<div style="border:1px solid #e3e6eb;border-top:0;padding:20px 22px;border-radius:0 0 12px 12px;line-height:1.55">' + body
     + '<p style="color:#5b6474;font-size:13px;margin-top:22px">Ban tổ chức ' + esc_(s.name)
-    + (s.hotline ? ' · Hotline ' + esc_(s.hotline) : '') + (s.contactEmail ? ' · ' + esc_(s.contactEmail) : '') + '</p></div></div>';
+    + (s.hotline ? ' · Hotline ' + esc_(s.hotline) : '') + (s.contactEmail ? ' · ' + esc_(s.contactEmail) : '') + social_(s) + '</p></div></div>';
+}
+
+function social_(s) {
+  const items = [];
+  if (s.facebookUrl) items.push('<a href="' + esc_(s.facebookUrl) + '" style="color:#5b6474">Fanpage</a>');
+  if (s.zaloUrl) items.push('<a href="' + esc_(s.zaloUrl) + '" style="color:#5b6474">Nhóm Zalo</a>');
+  return items.length ? '<br>' + items.join(' · ') : '';
+}
+
+function note_(s) {
+  return s.mailNote ? '<div style="background:#fff7e6;border-left:4px solid #f5a623;padding:10px 12px;margin:12px 0">' + esc_(s.mailNote).replace(/\n/g, '<br>') + '</div>' : '';
 }
 
 function groupByEmail_(players) {
@@ -380,7 +395,7 @@ function registrationEmail_(reg, group, s) {
     const other = reg.players.filter(function (x) { return x.code !== players[0].code; })[0];
     partner = '<p>Đồng đội: <b>' + esc_(other ? other.name : '') + '</b></p>';
   }
-  const link = CONFIG.SITE_URL + '#/ho-so/' + reg.id;
+  const link = s.siteUrl + '#/ho-so/' + reg.id;
   const html = shell_(s,
     '<p>Chào ' + esc_(names) + ',</p>'
     + '<p>Cảm ơn bạn đã đăng ký tham gia <b>' + esc_(s.name) + '</b>. BTC đã nhận hồ sơ của bạn.</p>'
@@ -388,7 +403,7 @@ function registrationEmail_(reg, group, s) {
     + '<table style="border-collapse:collapse;width:100%;margin:8px 0 14px"><tr>'
     + '<th style="text-align:left;padding:6px 10px;background:#f6f7f9">Vận động viên</th>'
     + '<th style="text-align:left;padding:6px 10px;background:#f6f7f9">Mã VĐV</th></tr>' + rows + '</table>'
-    + '<p><b>Cách check-in:</b> ' + esc_(s.checkinNote) + '</p>'
+    + '<p><b>Cách check-in:</b> ' + esc_(s.checkinNote) + '</p>' + note_(s)
     + '<p style="margin:20px 0"><a href="' + esc_(link) + '" style="background:' + RED + ';color:#fff;text-decoration:none;padding:12px 18px;border-radius:10px;font-weight:700;display:inline-block">Mở hồ sơ: mã QR và poster</a></p>'
     + '<p style="font-size:13px;color:#5b6474">Giữ thư này để mở lại hồ sơ khi cần. Trạng thái sẽ chuyển sang “' + REG_STATUS.confirmed + '” khi BTC duyệt.</p>');
   return {
@@ -423,7 +438,7 @@ function sponsorEmails_(sp, s) {
       '<p>Có hồ sơ đăng ký tài trợ mới:</p><p>Doanh nghiệp: <b>' + esc_(sp.company) + '</b><br>Người liên hệ: ' + esc_(sp.contact)
       + '<br>Điện thoại: ' + esc_(sp.phone) + '<br>Email: ' + esc_(sp.email) + '<br>Gói: <b>' + esc_(pkg) + '</b>'
       + '<br>Logo: ' + (sp.hasLogo ? 'Có' : 'Chưa có') + '</p>' + (sp.note ? '<p>Ghi chú: ' + esc_(sp.note) + '</p>' : '')
-      + '<p><a href="' + esc_(CONFIG.SITE_URL + '#/nha-tai-tro') + '">Mở trang quản trị nhà tài trợ</a></p>'),
+      + '<p><a href="' + esc_((s.siteUrl || CONFIG.SITE_URL) + '#/nha-tai-tro') + '">Mở trang quản trị nhà tài trợ</a></p>'),
   });
   return out;
 }

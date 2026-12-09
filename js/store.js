@@ -1,7 +1,7 @@
 // Lớp dữ liệu: mọi đọc/ghi đi qua đây. Có hai bản: Firestore (thật) và trình duyệt (demo).
 import { EVENT_ID } from './firebase-config.js';
 import { session, firestore, whenReady, getIdToken } from './firebase.js';
-import { withDefaults, category as catInfo } from './core/settings.js';
+import { withDefaults, category as catInfo, registrationIsOpen, categoryFull, CATEGORY_IDS } from './core/settings.js';
 import { assignCodes, cleanPlayers, dedupeRawKeys, sha256, describeRawKey, normalizeName, randomId } from './core/registration.js';
 import { registrationEmails, sponsorEmails } from './core/mail-template.js';
 import { siteUrl } from './lib-loader.js';
@@ -156,6 +156,9 @@ export async function submitRegistration({ id, categoryId, players: rawPlayers }
   const settings = currentSettings;
   const cat = catInfo(categoryId, settings);
   if (!cat) throw new StoreError('invalid', 'Hạng mục không hợp lệ.');
+  if (!cat.enabled) throw new StoreError('closed', `Hạng mục ${cat.name} đang tạm đóng đăng ký.`);
+  if (!registrationIsOpen(settings)) throw new StoreError('closed', 'Cổng đăng ký đã đóng.');
+  const fullError = () => new StoreError('full', `Hạng mục ${cat.name} đã đủ ${cat.maxTeams} ${cat.size === 2 ? 'đôi' : 'VĐV'}. Liên hệ BTC nếu cần hỗ trợ.`);
   const players = cleanPlayers(rawPlayers).slice(0, cat.size);
   if (players.length !== cat.size) throw new StoreError('invalid', 'Thiếu thông tin VĐV.');
   const rawKeys = dedupeRawKeys(EVENT_ID, cat.id, players);
@@ -165,6 +168,7 @@ export async function submitRegistration({ id, categoryId, players: rawPlayers }
     const db = demoLoad();
     if (db.registrations[id]) return { reg: db.registrations[id], existed: true };
     if (!withDefaults(db.settings).registrationOpen) throw new StoreError('closed', 'Cổng đăng ký đã đóng.');
+    if (categoryFull(cat, (db.counters[cat.id]?.next || 1) - 1)) throw fullError();
     const dup = hashes.map((h, i) => (db.dedupe[h] ? rawKeys[i] : null)).filter(Boolean);
     if (dup.length) throw duplicateError(dup, players, cat.name);
     const next = db.counters[cat.id]?.next || 1;
@@ -195,6 +199,7 @@ export async function submitRegistration({ id, categoryId, players: rawPlayers }
         throw new StoreError('closed', 'Cổng đăng ký đã đóng.');
       }
       const cSnap = await tx.get(counterRef);
+      if (categoryFull(cat, (cSnap.exists() ? cSnap.data().next : 1) - 1)) throw fullError();
       const dSnaps = await Promise.all(hashes.map((h) => tx.get(ref(fs, 'dedupe', h))));
       const dup = dSnaps.map((s, i) => (s.exists() ? rawKeys[i] : null)).filter(Boolean);
       if (dup.length) throw duplicateError(dup, players, cat.name);
@@ -218,6 +223,17 @@ export async function submitRegistration({ id, categoryId, players: rawPlayers }
     throw new StoreError('network', 'Chưa gửi được do mạng chập chờn. Bấm gửi lại, hệ thống sẽ không tạo trùng hồ sơ.');
   }
   return result;
+}
+
+// Số VĐV đã được cấp mã theo hạng mục (đọc bộ đếm công khai), dùng để báo hạng mục đã đủ.
+export async function getCategoryCounts() {
+  if (session.demo) {
+    const db = demoLoad();
+    return Object.fromEntries(CATEGORY_IDS.map((id) => [id, (db.counters[id]?.next || 1) - 1]));
+  }
+  const fs = await fsReady();
+  const snaps = await Promise.all(CATEGORY_IDS.map((id) => fs.getDoc(ref(fs, 'counters', id)).catch(() => null)));
+  return Object.fromEntries(CATEGORY_IDS.map((id, i) => [id, snaps[i]?.exists() ? (snaps[i].data().next || 1) - 1 : 0]));
 }
 
 export async function getRegistration(id) {

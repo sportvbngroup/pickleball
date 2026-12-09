@@ -14,8 +14,18 @@ function shell(settings, body) {
     <div style="font-size:24px;font-weight:800">${esc(settings.name)}</div>
   </div>
   <div style="border:1px solid #e3e6eb;border-top:0;padding:20px 22px;border-radius:0 0 12px 12px;line-height:1.55">${body}
-  <p style="color:#5b6474;font-size:13px;margin-top:22px">Ban tổ chức ${esc(settings.name)}${settings.hotline ? ` · Hotline ${esc(settings.hotline)}` : ''}${settings.contactEmail ? ` · ${esc(settings.contactEmail)}` : ''}</p></div></div>`;
+  <p style="color:#5b6474;font-size:13px;margin-top:22px">Ban tổ chức ${esc(settings.name)}${settings.hotline ? ` · Hotline ${esc(settings.hotline)}` : ''}${settings.contactEmail ? ` · ${esc(settings.contactEmail)}` : ''}${socialLinks(settings)}</p></div></div>`;
 }
+
+const httpsOnly = (u) => (/^https:\/\/[^\s"'<>]+$/i.test(u || '') ? u : '');
+function socialLinks(settings) {
+  const items = [[settings.facebookUrl, 'Fanpage'], [settings.zaloUrl, 'Nhóm Zalo']]
+    .filter(([u]) => httpsOnly(u)).map(([u, label]) => `<a href="${esc(u)}" style="color:#5b6474">${label}</a>`);
+  return items.length ? `<br>${items.join(' · ')}` : '';
+}
+
+const noteBlock = (settings) => (String(settings.mailNote || '').trim()
+  ? `<div style="background:#fff7e6;border-left:4px solid #f5a623;padding:10px 12px;margin:12px 0">${esc(settings.mailNote.trim()).replace(/\n/g, '<br>')}</div>` : '');
 
 export function registrationEmails(reg, settings, profileUrl) {
   const status = REG_STATUS[reg.status] || reg.status;
@@ -35,6 +45,7 @@ export function registrationEmails(reg, settings, profileUrl) {
         <th style="text-align:left;padding:6px 10px;background:#f6f7f9">Vận động viên</th>
         <th style="text-align:left;padding:6px 10px;background:#f6f7f9">Mã VĐV</th></tr>${rows}</table>
       <p><b>Cách check-in:</b> ${esc(settings.checkinNote)}</p>
+      ${noteBlock(settings)}
       <p style="margin:20px 0"><a href="${esc(profileUrl)}" style="background:${RED};color:#fff;text-decoration:none;padding:12px 18px;border-radius:10px;font-weight:700;display:inline-block">Mở hồ sơ: mã QR và poster</a></p>
       <p style="font-size:13px;color:#5b6474">Giữ thư này để mở lại hồ sơ khi cần. Trạng thái sẽ chuyển sang “${esc(REG_STATUS.confirmed)}” khi BTC duyệt.</p>`);
     return { to: email, subject: `[${settings.name}] Xác nhận đăng ký ${cat} – ${players.map((p) => p.code).join(', ')}`, html };
