@@ -91,3 +91,19 @@ export function alphaBox(img) {
   const area = (x1 - x0 + 1) * (y1 - y0 + 1);
   return { x: x0 / r, y: y0 / r, w: (x1 - x0 + 1) / r, h: (y1 - y0 + 1) / r, cover: area / (c.width * c.height) };
 }
+
+// Tỷ lệ điểm ảnh trong suốt (ảnh VĐV đã tự tách nền sẵn thì > vài phần trăm).
+export function transparentShare(img) {
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  const r = Math.min(1, 300 / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * r));
+  c.height = Math.max(1, Math.round(h * r));
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  const d = ctx.getImageData(0, 0, c.width, c.height).data;
+  let t = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 128) t++;
+  return t / (c.width * c.height);
+}

@@ -85,6 +85,7 @@ export function render(el) {
               <label class="check"><input type="radio" name="posterMode" value="frame" ${frameMode ? 'checked' : ''}> <span><b>Khung BTC thiết kế</b>: ảnh VĐV tự tách nền, đặt vào ô trắng của khung</span></label>
               <label class="check"><input type="radio" name="posterMode" value="classic" ${frameMode ? '' : 'checked'}> <span><b>Poster web tự dựng</b> (mẫu đỏ – navy cũ)</span></label></div>
             <div class="stack" ${frameMode ? '' : 'hidden'}>
+              <label class="check"><input type="checkbox" name="posterCutout" ${settings.posterCutout ? 'checked' : ''}><span><b>Tự tách nền ảnh VĐV</b> (tải bộ tách nền ~55 MB lần đầu trên máy VĐV). Tắt thì ảnh giữ nguyên nền; VĐV gửi ảnh PNG đã tách nền sẵn thì vẫn dùng được.</span></label>
               <div class="frame-grid">${CATEGORY_IDS.map((c) => `
                 <div class="frame-item">
                   <img src="${safeImg(frames[c]) || `assets/poster/frame-${c}.jpg`}" alt="Khung ${esc(categoryName(c))}">
@@ -92,7 +93,7 @@ export function render(el) {
                   <label class="btn btn-small btn-ghost">Thay<input type="file" accept="image/png,image/jpeg,image/webp" data-frame="${c}" hidden></label>
                   ${frames[c] ? `<button type="button" class="btn btn-small btn-ghost" data-frame-reset="${c}">Mặc định</button>` : ''}
                 </div>`).join('')}</div>
-              <span class="field-hint">Khung 1080×1350 (hoặc cùng tỷ lệ 4:5). Ô ảnh VĐV là phần trong suốt của file PNG, hoặc ô trắng liền khối ở giữa khung. Tên và mã VĐV in ở khoảng trống dưới dải “VẬN ĐỘNG VIÊN CHÍNH THỨC”.</span>
+              <span class="field-hint">Khung 1080×1350 (hoặc cùng tỷ lệ 4:5). Ô ảnh VĐV là phần trong suốt của file PNG, hoặc ô trắng liền khối ở giữa khung. Khung không có ô thì ảnh VĐV thành thẻ ảnh ở khoảng trống giữa tiêu đề và dải chữ. Tên và mã VĐV in ở khoảng trống dưới dải “VẬN ĐỘNG VIÊN CHÍNH THỨC”.</span>
             </div>
             <div class="stack" ${frameMode ? 'hidden' : ''}>
             ${text('posterTagline', 'Dòng chữ trên poster', 'Ví dụ: VẬN ĐỘNG VIÊN CHÍNH THỨC')}
@@ -153,6 +154,7 @@ export function render(el) {
     out.registrationOpen = f.elements.registrationOpen.checked;
     out.newbieMode = f.elements.newbieMode.value;
     out.posterMode = f.elements.posterMode.value === 'frame' ? 'frame' : 'classic';
+    out.posterCutout = Boolean(f.elements.posterCutout?.checked);
     return out;
   }
 
@@ -169,13 +171,13 @@ export function render(el) {
     if (fcat && e.target.files?.[0]) {
       try {
         const img = await loadImageFromFile(e.target.files[0]);
-        const { frame, hole } = await prepareCustomFrame(img);
+        const { frame, hole, open } = await prepareCustomFrame(img);
         await saveAsset(holeAssetName(fcat), hole);
         await saveAsset(frameAssetName(fcat), frame);
         await saveSettings({ posterFramesAt: Date.now() });
         frames[fcat] = frame;
         previewCat = fcat;
-        toast(`Đã lưu khung ${categoryName(fcat)}.`);
+        toast(`Đã lưu khung ${categoryName(fcat)}${open ? ' (khung không có ô: ảnh VĐV đặt thành thẻ ảnh)' : ''}.`);
         settings = { ...settings, ...readSimple() };
         readPackages();
         draw();

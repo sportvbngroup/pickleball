@@ -5,7 +5,7 @@ import { getAsset } from '../store.js';
 
 export function pickPlayerPhoto(file, { settings, category, size, idx, partner = '', title }) {
   if (settings?.posterMode === 'frame') {
-    return openFramePhoto(file, { category, size, idx, partner, title, getAsset });
+    return openFramePhoto(file, { category, size, idx, partner, title, getAsset, cutout: settings.posterCutout === true });
   }
   return openCropper(file, title);
 }

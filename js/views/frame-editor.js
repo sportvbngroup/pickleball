@@ -2,8 +2,8 @@
 // Kết quả là ảnh đúng bằng ô của VĐV trong khung (PNG/WebP trong suốt nếu tách nền, JPEG nếu dùng ảnh gốc).
 import { openModal, icon, esc } from '../dom.js';
 import { loadImageFromFile, loadImage } from '../core/image.js';
-import { loadFrame, slotRect, drawInSlot, drawSilhouette, isOpaquePhoto } from '../core/frame.js';
-import { removeBackground, alphaBox } from '../core/cutout.js';
+import { loadFrame, slotRect, drawInSlot, drawPlayer, withCard, isOpaquePhoto } from '../core/frame.js';
+import { removeBackground, alphaBox, transparentShare } from '../core/cutout.js';
 
 const MAX_CHARS = 580000; // giới hạn một ảnh trong Firestore (quy tắc cho phép tới 600.000 ký tự)
 const PAD = 46; // phần khung quanh ô ảnh hiển thị trong trình chỉnh
@@ -47,26 +47,30 @@ function exportSlot(img, fit, slot, cut) {
   throw new Error('Ảnh quá nặng, chưa lưu được. Thử ảnh khác.');
 }
 
-export async function openFramePhoto(file, { category, size, idx, partner = '', title = 'Đặt ảnh vào khung', getAsset }) {
+export async function openFramePhoto(file, { category, size, idx, partner = '', title = 'Đặt ảnh vào khung', getAsset, cutout = true }) {
   const [src, frame, partnerImg] = await Promise.all([
     loadImageFromFile(file),
     loadFrame(category, getAsset),
     partner ? loadImage(partner).catch(() => null) : null,
   ]);
   const box = frame.box;
-  const partnerSlot = size > 1 ? slotRect(box, size, 1 - idx, isOpaquePhoto(partner)) : null;
+  const partnerOpaque = !partner || isOpaquePhoto(partner);
+  const partnerSlot = size > 1 ? slotRect(frame, size, 1 - idx, partnerOpaque) : null;
+  // Ảnh VĐV tự tách nền sẵn (PNG trong suốt) thì dùng luôn, không cần tách lại.
+  const srcTransparent = !/jpe?g/i.test(file.type || '') && Boolean(alphaBox(src)) && transparentShare(src) > 0.03;
+  const autoCut = cutout && !srcTransparent;
   const view = { x: box.x - PAD, y: box.y - PAD, w: box.w + PAD * 2, h: box.h + PAD * 2 };
 
-  let cutImg = null;
-  let cutState = 'working'; // working | done | failed
-  let mode = 'cut';
+  let cutImg = srcTransparent ? src : null;
+  let cutState = srcTransparent ? 'done' : 'working'; // working | done | failed
+  let mode = srcTransparent || autoCut ? 'cut' : 'orig';
   const fits = {};
 
   return new Promise((resolve) => {
     const { el, close } = openModal(title, `
       <div class="fe-status small"></div>
       <div class="fe-stage"><canvas class="fe-canvas"></canvas></div>
-      <div class="seg fe-mode" role="group" aria-label="Kiểu ảnh">
+      <div class="seg fe-mode" role="group" aria-label="Kiểu ảnh" ${autoCut ? '' : 'hidden'}>
         <button type="button" data-mode="cut">${icon('user')} Tách nền</button>
         <button type="button" data-mode="orig">${icon('camera')} Ảnh gốc</button>
       </div>
@@ -94,7 +98,7 @@ export async function openFramePhoto(file, { category, size, idx, partner = '', 
     const kCss = cssW / view.w;
 
     const curImg = () => (mode === 'cut' ? cutImg : src);
-    const curSlot = () => slotRect(box, size, idx, mode !== 'cut');
+    const curSlot = () => slotRect(frame, size, idx, mode !== 'cut');
     function fit() {
       if (!fits[mode]) {
         const f = defaultFit(curImg(), curSlot(), mode === 'cut');
@@ -118,28 +122,34 @@ export async function openFramePhoto(file, { category, size, idx, partner = '', 
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.setTransform(k, 0, 0, k, -view.x * k, -view.y * k);
-      if (partnerSlot) {
-        if (partnerImg) drawInSlot(ctx, partnerImg, partnerSlot);
-        else drawSilhouette(ctx, partnerSlot);
-      }
+      const open = frame.kind === 'open';
+      if (open) ctx.drawImage(frame.overlay, view.x, view.y, view.w, view.h, view.x, view.y, view.w, view.h);
+      if (partnerSlot) drawPlayer(ctx, frame, partnerImg, partnerSlot, partnerOpaque);
       const img = curImg();
       const slot = curSlot();
-      if (img) {
-        const f = fit();
-        const { w, h } = dims(img);
+      const paint = () => {
+        if (img) {
+          const f = fit();
+          const { w, h } = dims(img);
+          ctx.drawImage(img, f.x, f.y, w * f.s, h * f.s);
+        } else {
+          ctx.globalAlpha = 0.35;
+          drawInSlot(ctx, src, slot);
+          ctx.globalAlpha = 1;
+        }
+      };
+      if (open && mode !== 'cut') {
+        withCard(ctx, slot, paint);
+      } else {
         ctx.save();
         ctx.beginPath();
         ctx.rect(slot.x, slot.y, slot.w, slot.h);
         ctx.clip();
-        ctx.drawImage(img, f.x, f.y, w * f.s, h * f.s);
+        paint();
         ctx.restore();
-      } else {
-        ctx.globalAlpha = 0.35;
-        drawInSlot(ctx, src, slot);
-        ctx.globalAlpha = 1;
       }
-      ctx.drawImage(frame.overlay, view.x, view.y, view.w, view.h, view.x, view.y, view.w, view.h);
-      if (partnerSlot) {
+      if (!open) ctx.drawImage(frame.overlay, view.x, view.y, view.w, view.h, view.x, view.y, view.w, view.h);
+      if (partnerSlot && !(open && mode !== 'cut')) {
         ctx.save();
         ctx.setLineDash([12, 8]);
         ctx.lineWidth = 4;
@@ -269,6 +279,7 @@ export async function openFramePhoto(file, { category, size, idx, partner = '', 
     const wrap = el.closest('.modal-wrap');
     obs = new MutationObserver(() => { if (!wrap.isConnected) finish(null); });
     obs.observe(document.body, { childList: true });
-    startCut();
+    if (autoCut) startCut();
+    else { setStatus(); draw(); }
   });
 }

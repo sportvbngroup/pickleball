@@ -352,3 +352,4 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .frame-item { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .frame-item img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
 .frame-item .btn { justify-content: center; }
+[hidden] { display: none !important; }

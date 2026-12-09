@@ -3,7 +3,7 @@
 import { categoryName } from './settings.js';
 import { loadImage } from './image.js';
 import { safeImg } from '../dom.js';
-import { loadFrame, slotRect, drawInSlot, drawSilhouette, isOpaquePhoto, NAME_BAND } from './frame.js';
+import { loadFrame, slotRect, drawPlayer, isOpaquePhoto } from './frame.js';
 
 export const POSTER_W = 1080;
 export const POSTER_H = 1350;
@@ -159,15 +159,19 @@ async function renderFramePoster(canvas, { reg, photos, sponsorLogo, getAsset })
   ]);
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, POSTER_W, POSTER_H);
+  // Khung có ô: ảnh nằm dưới, khung đè lên. Khung mở: khung làm nền, ảnh đặt lên trên.
+  if (frame.kind === 'open') ctx.drawImage(frame.overlay, 0, 0, POSTER_W, POSTER_H);
   reg.players.forEach((_, i) => {
-    const slot = slotRect(frame.box, size, i, isOpaquePhoto(photos[i]));
-    if (photoImgs[i]) drawInSlot(ctx, photoImgs[i], slot);
-    else drawSilhouette(ctx, slot);
+    const opaque = !photos[i] || isOpaquePhoto(photos[i]);
+    drawPlayer(ctx, frame, photoImgs[i], slotRect(frame, size, i, opaque), opaque);
   });
-  ctx.drawImage(frame.overlay, 0, 0, POSTER_W, POSTER_H);
+  if (frame.kind !== 'open') ctx.drawImage(frame.overlay, 0, 0, POSTER_W, POSTER_H);
 
   // Tên + mã VĐV trong khoảng trống dưới dải "VẬN ĐỘNG VIÊN CHÍNH THỨC".
-  const { bottom } = NAME_BAND;
+  const { top, bottom } = frame.nameBand;
+  const band = bottom - top;
+  const nameSize = Math.min(size > 1 ? 42 : 56, Math.round(band * 0.55));
+  const codeSize = Math.min(size > 1 ? 24 : 28, Math.round(band * 0.3));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   const cols = size > 1 ? [{ x: 292, w: 450 }, { x: 788, w: 450 }] : [{ x: POSTER_W / 2, w: 820 }];
@@ -175,11 +179,11 @@ async function renderFramePoster(canvas, { reg, photos, sponsorLogo, getAsset })
     const { x, w } = cols[i];
     const name = p.name.toUpperCase();
     ctx.fillStyle = NAVY;
-    fitFont(ctx, name, 900, size > 1 ? 42 : 56, 22, w);
-    ctx.fillText(name, x, bottom - 44);
+    fitFont(ctx, name, 900, nameSize, 20, w);
+    ctx.fillText(name, x, bottom - codeSize - 14);
     ctx.fillStyle = RED;
-    ctx.font = `800 ${size > 1 ? 24 : 28}px ${FONT}`;
-    ctx.fillText(p.code || '', x, bottom - 8);
+    ctx.font = `800 ${codeSize}px ${FONT}`;
+    ctx.fillText(p.code || '', x, bottom - 6);
   });
 
   // Nhà tài trợ chính: ô trắng nhỏ ở góc trên bên trái (vùng trống của khung).

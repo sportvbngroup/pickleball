@@ -6,9 +6,14 @@ import { loadImage } from './image.js';
 export const FRAME_W = 1080;
 export const FRAME_H = 1350;
 
-// Khung mặc định đi kèm web (3 file BTC gửi ngày 08/12/2026).
+// Khung mặc định đi kèm web. Đôi nam, Đôi nam nữ: khung có ô trắng (BTC gửi 08/12/2026).
+// Newbie: khung mở, không có ô; ảnh VĐV đặt thành thẻ ảnh ở khoảng trống giữa khung (BTC gửi 09/12/2026).
+const DEFAULT_HAS_HOLE = { DN: true, DNN: true, NB: false };
 const DEFAULT_URL = (cat) => `assets/poster/frame-${cat}.jpg`;
 const DEFAULT_HOLE_URL = (cat) => `assets/poster/frame-${cat}-hole.png`;
+// Khung mở: vùng trống giữa tiêu đề và dải "VẬN ĐỘNG VIÊN CHÍNH THỨC".
+export const OPEN_AREA = { x: 90, y: 412, w: 900, h: 552 };
+const OPEN_NAME_BAND = { top: 1032, bottom: 1106 };
 export const frameAssetName = (cat) => `posterFrame-${cat}`;
 export const holeAssetName = (cat) => `posterFrameHole-${cat}`;
 
@@ -62,15 +67,20 @@ export async function loadFrame(cat, getAsset) {
   const [customFrame, customHole] = getAsset
     ? await Promise.all([getAsset(frameAssetName(cat)), getAsset(holeAssetName(cat))])
     : ['', ''];
-  const useCustom = Boolean(customFrame && customHole);
+  const useCustom = Boolean(customFrame);
   const src = useCustom ? customFrame : DEFAULT_URL(cat);
-  const holeSrc = useCustom ? customHole : DEFAULT_HOLE_URL(cat);
-  const key = `${cat}|${src.length}|${src.slice(-64)}|${holeSrc.length}`;
+  const holeSrc = useCustom ? customHole : (DEFAULT_HAS_HOLE[cat] ? DEFAULT_HOLE_URL(cat) : '');
+  const key = `${cat}|${src.length}|${src.slice(-64)}|${holeSrc.length}|${holeSrc.slice(-32)}`;
   if (!cache.has(key)) {
     cache.set(key, (async () => {
-      const [frameImg, maskImg] = await Promise.all([loadImage(src), loadImage(holeSrc)]);
+      const [frameImg, maskImg] = await Promise.all([loadImage(src), holeSrc ? loadImage(holeSrc) : null]);
+      if (!maskImg) {
+        const c = canvasOf();
+        c.getContext('2d').drawImage(frameImg, 0, 0, FRAME_W, FRAME_H);
+        return { cat, kind: 'open', custom: useCustom, overlay: c, box: { ...OPEN_AREA }, nameBand: OPEN_NAME_BAND };
+      }
       const { hole, box } = holeFromMask(maskImg);
-      return { cat, custom: useCustom, overlay: punch(frameImg, hole), hole, box };
+      return { cat, kind: 'hole', custom: useCustom, overlay: punch(frameImg, hole), hole, box, nameBand: NAME_BAND };
     })().catch((err) => { cache.delete(key); throw err; }));
   }
   return cache.get(key);
@@ -79,7 +89,20 @@ export async function loadFrame(cat, getAsset) {
 // Ô đặt ảnh của từng VĐV trong khung.
 // Ảnh tách nền (trong suốt): 2 VĐV đứng chồng nhẹ lên nhau cho tự nhiên.
 // Ảnh gốc (có nền): chia đôi ô, không chồng lên nhau.
-export function slotRect(box, size, idx, opaque) {
+export function slotRect(frame, size, idx, opaque) {
+  const box = frame.box;
+  if (frame.kind === 'open' && opaque) {
+    // Thẻ ảnh dọc 4:5 đặt trên nền khung.
+    if (size < 2) {
+      const h = box.h - 16;
+      const w = Math.round(h * 0.8);
+      return { x: Math.round(box.x + (box.w - w) / 2), y: box.y + 8, w, h };
+    }
+    const h = box.h - 56;
+    const w = Math.round(Math.min(h * 0.8, box.w * 0.46));
+    const cx = box.x + box.w * (idx === 0 ? 0.26 : 0.74);
+    return { x: Math.round(cx - w / 2), y: box.y + 28, w, h };
+  }
   if (size < 2) return { ...box };
   const w = Math.round(box.w * (opaque ? 0.5 : 0.62));
   const x = idx === 0 ? box.x : box.x + box.w - w;
@@ -87,6 +110,47 @@ export function slotRect(box, size, idx, opaque) {
 }
 
 export const isOpaquePhoto = (data) => /^data:image\/jpe?g/i.test(data || '');
+
+// Thẻ ảnh trên khung mở: bóng đổ, viền trắng, bo góc; draw() vẽ ảnh bên trong (đã cắt theo góc bo).
+export function withCard(ctx, slot, draw) {
+  const r = 26;
+  const b = 10;
+  ctx.save();
+  ctx.shadowColor = 'rgba(19,41,75,0.30)';
+  ctx.shadowBlur = 28;
+  ctx.shadowOffsetY = 10;
+  roundPath(ctx, slot.x - b, slot.y - b, slot.w + b * 2, slot.h + b * 2, r + b);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  roundPath(ctx, slot.x, slot.y, slot.w, slot.h, r);
+  ctx.clip();
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(slot.x, slot.y, slot.w, slot.h);
+  draw();
+  ctx.restore();
+}
+
+function roundPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+// Vẽ ảnh một VĐV lên poster theo kiểu khung.
+export function drawPlayer(ctx, frame, img, slot, opaque) {
+  if (frame.kind === 'open' && opaque) {
+    withCard(ctx, slot, () => (img ? drawInSlot(ctx, img, slot) : drawSilhouette(ctx, slot)));
+    return;
+  }
+  if (img) drawInSlot(ctx, img, slot);
+  else drawSilhouette(ctx, slot);
+}
 
 // Vẽ ảnh VĐV vào ô. Ảnh đã căn sẵn đúng tỷ lệ ô thì phủ kín ô;
 // ảnh cũ (khung 4:5 trước khi có khung mới) thì đặt cao bằng ô, căn giữa, chân ảnh chạm đáy ô.
@@ -125,6 +189,19 @@ export function drawSilhouette(ctx, slot) {
   ctx.restore();
 }
 
+// Khung mở (không có ô): chỉ lưu ảnh khung, ảnh VĐV đặt thành thẻ ảnh ở vùng OPEN_AREA.
+async function openFrame(c) {
+  const out = canvasOf();
+  const octx = out.getContext('2d');
+  octx.fillStyle = '#fff';
+  octx.fillRect(0, 0, FRAME_W, FRAME_H);
+  octx.drawImage(c, 0, 0);
+  let q = 0.9;
+  let frame = out.toDataURL('image/jpeg', q);
+  while (frame.length > 900000 && q > 0.5) { q -= 0.1; frame = out.toDataURL('image/jpeg', q); }
+  return { frame, hole: '' };
+}
+
 // Ảnh khung BTC tải lên: nếu PNG có ô trong suốt thì lấy ô đó; nếu không thì tìm ô trắng liền khối ở giữa khung.
 // Trả về { frame: JPEG data URL (ô tô trắng), hole: PNG data URL mặt nạ }.
 export async function prepareCustomFrame(img) {
@@ -143,7 +220,7 @@ export async function prepareCustomFrame(img) {
     for (let p = 0; p < n; p++) mask[p] = 255 - px[p * 4 + 3];
   } else {
     // Loang từ giữa khung qua các điểm gần trắng.
-    const white = (p) => px[p * 4] >= 240 && px[p * 4 + 1] >= 240 && px[p * 4 + 2] >= 240;
+    const white = (p) => px[p * 4] >= 250 && px[p * 4 + 1] >= 250 && px[p * 4 + 2] >= 250;
     let seed = -1;
     const cx = FRAME_W >> 1; const cy = FRAME_H >> 1;
     for (let r = 0; r < 200 && seed < 0; r += 4) {
@@ -152,7 +229,7 @@ export async function prepareCustomFrame(img) {
         if (white(p)) { seed = p; break; }
       }
     }
-    if (seed < 0) throw new Error('Không thấy ô trắng ở giữa khung. Hãy dùng khung có ô trống màu trắng hoặc PNG có ô trong suốt.');
+    if (seed < 0) return { ...(await openFrame(c)), open: true };
     const stack = [seed];
     mask[seed] = 255;
     let area = 0;
@@ -165,8 +242,7 @@ export async function prepareCustomFrame(img) {
         if (q >= 0 && q < n && !mask[q] && white(q)) { mask[q] = 255; stack.push(q); }
       }
     }
-    if (area < n * 0.08) throw new Error('Ô trắng ở giữa khung quá nhỏ.');
-    if (area > n * 0.7) throw new Error('Không tách được ô ảnh: nền khung cũng màu trắng. Hãy dùng PNG có ô trong suốt.');
+    if (area < n * 0.08 || area > n * 0.7) return { ...(await openFrame(c)), open: true };
   }
   // Ảnh khung: phần ô tô trắng, lưu JPEG cho nhẹ.
   const out = canvasOf();
@@ -185,5 +261,5 @@ export async function prepareCustomFrame(img) {
     mid.data[p * 4] = v; mid.data[p * 4 + 1] = v; mid.data[p * 4 + 2] = v; mid.data[p * 4 + 3] = 255;
   }
   mctx.putImageData(mid, 0, 0);
-  return { frame, hole: mc.toDataURL('image/png') };
+  return { frame, hole: mc.toDataURL('image/png'), open: false };
 }
