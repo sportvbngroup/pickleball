@@ -61,3 +61,22 @@ test('poster mặc định dùng khung BTC, tắt tách nền; chọn lại post
   assert.equal(withDefaults({ posterStyle: 'classic' }).posterMode, 'classic');
   assert.equal(withDefaults({}).posterCutout, false);
 });
+
+test('lệ phí: đọc mã VĐV trong nội dung chuyển khoản và cộng tiền', async () => {
+  const { extractCodes, applyTransfer, paymentInfo, setReceived } = await import('../js/core/payment.js');
+  assert.deepEqual(extractCodes('MBVCB.123.VBN DNN0001 DNN0002.CT'), ['DNN-0001', 'DNN-0002']);
+  assert.deepEqual(extractCodes('vbndn-0007 nb 0003'), ['DN-0007', 'NB-0003']);
+  assert.deepEqual(extractCodes('chuyen tien 1234567'), []);
+  const s = withDefaults({});
+  const reg = { status: 'received', players: [{}, {}], playerCodes: ['DN-0001', 'DN-0002'] };
+  assert.equal(paymentInfo(reg, s).status, 'unpaid');
+  const a = applyTransfer(reg, s, { id: 't1', amount: 600000 });
+  assert.equal(a.payment.status, 'partial');
+  const reg2 = { ...reg, payment: a.payment };
+  assert.equal(applyTransfer(reg2, s, { id: 't1', amount: 600000 }).duplicate, true);
+  const b = applyTransfer(reg2, s, { id: 't2', amount: 600000 });
+  assert.equal(b.payment.status, 'paid');
+  assert.equal(b.confirm, true);
+  assert.equal(setReceived(reg, s, 1200000).payment.status, 'paid');
+  assert.equal(paymentInfo({ ...reg, payment: { amount: 1200000 } }, { ...s, feePerPlayer: 700000 }).status, 'partial');
+});

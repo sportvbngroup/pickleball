@@ -370,3 +370,5 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .pay-row { display: grid; grid-template-columns: 96px 1fr auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .pay-row b { overflow-wrap: anywhere; color: var(--navy); }
 .fee-line { margin: -4px 0 12px; color: var(--navy); }
+.pay-log { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.pay-panel details summary { cursor: pointer; color: var(--navy); font-weight: 600; }

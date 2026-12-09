@@ -51,6 +51,22 @@ Hồ sơ lưu ở trạng thái “Đã xác nhận tài trợ”, không gửi 
 Nhà tài trợ chính còn hiện ở chân poster VĐV. Gói đủ **Số suất** (Cài đặt → Gói tài trợ; Nhà tài trợ chính mặc định 1)
 hiện “Đã có nhà tài trợ” và không nhận đăng ký mới. Hồ sơ đăng ký qua web: bấm **Đưa lên trang chủ**. Gỡ: nút **Gỡ**.
 
+## 4c. Lệ phí và SePay tự xác nhận
+
+**Lệ phí trên web.** Cài đặt → *Lệ phí và tài khoản nhận tiền*: mức phí mỗi VĐV (mặc định 600.000 đ), ngân hàng, số tài khoản, chủ tài khoản, tiền tố nội dung (mặc định `VBN`). Trang hồ sơ của VĐV hiện mã QR chuyển khoản (ảnh từ qr.sepay.vn) với số tiền và nội dung `VBN <mã VĐV>` điền sẵn, ví dụ `VBN DNN0001 DNN0002`.
+
+**Theo dõi.** BTC → VĐV: khung *Lệ phí* đếm Chưa đóng / Đóng thiếu / Đã đóng (bấm để lọc), liệt kê giao dịch SePay chưa khớp (gõ mã VĐV rồi *Gán*, hoặc *Bỏ qua*). Mỗi hồ sơ có nút *Lệ phí*: *Đã nhận đủ*, hoặc nhập tổng tiền đã nhận (đóng tiền mặt, chuyển nhầm nội dung…). Đủ tiền thì hồ sơ chuyển sang *Đã xác nhận tham gia*. Excel/CSV có cột lệ phí. Màn hình check-in cảnh báo VĐV chưa đóng đủ.
+
+**SePay tự xác nhận (Apps Script).**
+1. Mở dự án Apps Script *VBN OPEN Mail*, dán `apps-script/Code.gs` mới, lưu.
+2. *Triển khai → Quản lý các bản triển khai →* sửa bản đang dùng → *Phiên bản: Phiên bản mới* → Triển khai (URL /exec giữ nguyên).
+3. Chọn hàm `setupSepay` → *Chạy*. Nhật ký in ra URL dạng `.../exec?sepay=<mã bí mật>`.
+4. my.sepay.vn → *Tích hợp WebHooks* → *Thêm webhooks*: sự kiện *Có tiền vào*, tài khoản ACB nhận lệ phí, *Gọi đến URL* = URL ở bước 3, *Kiểu chứng thực: Không cần chứng thực* (mã bí mật nằm trong URL), *Content type: application/json*. Bỏ chọn “Bỏ qua nếu không có code thanh toán”.
+5. Firestore Rules có mục `payments` (quản trị viên đọc) – dán `firestore.rules` mới rồi *Publish*.
+6. Thử: chuyển 1 khoản nhỏ với nội dung `VBN <mã VĐV>` hoặc dùng *Giả lập giao dịch* của SePay; xem BTC → VĐV → *Giao dịch SePay gần đây*.
+
+Giao dịch SePay gửi lại (retry) không bị cộng hai lần (khoá theo mã giao dịch SePay). Đủ tiền thì VĐV nhận thư “Đã nhận lệ phí”.
+
 ## 5. Chế độ demo
 
 Mở `https://pickleball.tcaoadm.com/?demo=1` để chạy thử toàn bộ luồng mà không ghi lên Firebase: dữ liệu lưu trong trình duyệt, email hiện ở **BTC → Hộp thư demo**.
@@ -80,6 +96,9 @@ Thoát demo: `?demo=0`.
 12. BTC → Nhà tài trợ → tìm, lọc gói/trạng thái → chuyển “Đã liên hệ” / “Đã xác nhận tài trợ” / “Không tiếp tục”, ghi chú, tải logo → xuất Excel/CSV.
 
 ## 7. Cấu trúc dữ liệu (Firestore, `events/vbn-open/...`)
+
+- `registrations/{id}.payment`: `{ status, amount, due, txns[], updatedAt, by }` – lệ phí của hồ sơ.
+- `payments/sp<id SePay>`: nhật ký giao dịch SePay (`matched` / `unmatched` / `ignored`).
 
 | Collection | Nội dung |
 |---|---|

@@ -113,6 +113,12 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAdmin();
 
+      // Nhật ký giao dịch SePay: Apps Script ghi (quyền chủ dự án), quản trị viên xem và gán tay.
+      match /payments/{pid} {
+        allow read, update: if isAdmin();
+        allow create, delete: if false;
+      }
+
       match /assets/{name} {
         allow read: if true;
         allow write: if isAdmin();

@@ -28,9 +28,9 @@ const demoListeners = new Set();
 
 function demoLoad() {
   try {
-    return { settings: {}, assets: {}, registrations: {}, counters: {}, dedupe: {}, checkins: {}, sponsors: {}, outbox: [], ...JSON.parse(localStorage.getItem(DEMO_KEY) || '{}') };
+    return { settings: {}, assets: {}, registrations: {}, counters: {}, dedupe: {}, checkins: {}, sponsors: {}, payments: {}, outbox: [], ...JSON.parse(localStorage.getItem(DEMO_KEY) || '{}') };
   } catch {
-    return { settings: {}, assets: {}, registrations: {}, counters: {}, dedupe: {}, checkins: {}, sponsors: {}, outbox: [] };
+    return { settings: {}, assets: {}, registrations: {}, counters: {}, dedupe: {}, checkins: {}, sponsors: {}, payments: {}, outbox: [] };
   }
 }
 function demoSave(db) {
@@ -452,6 +452,53 @@ export async function getSponsor(id) {
   const fs = await fsReady();
   const snap = await fs.getDoc(ref(fs, 'sponsors', id));
   return snap.exists() ? snap.data() : null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Lệ phí                                                              */
+/* ------------------------------------------------------------------ */
+// Ghi trạng thái lệ phí của hồ sơ (BTC sửa tay hoặc gán giao dịch). confirm = chuyển sang "Đã xác nhận tham gia".
+export async function savePayment(reg, payment, confirm = false) {
+  await updateRegistration(reg, { payment, ...(confirm ? { status: 'confirmed' } : {}) });
+}
+
+// Nhật ký giao dịch SePay (Apps Script ghi khi có tiền vào). Chỉ quản trị viên đọc được.
+export function watchPayments(cb) {
+  if (session.demo) return demoWatch((db) => cb(Object.values(db.payments || {}).sort((a, b) => (b.at || 0) - (a.at || 0))));
+  return lazyWatch(async () => {
+    const fs = await fsReady();
+    const q = fs.query(col(fs, 'payments'), fs.orderBy('at', 'desc'), fs.limit(300));
+    return fs.onSnapshot(q, (snap) => cb(snap.docs.map(withId)), (err) => { console.error(err); cb([], err); });
+  });
+}
+
+export async function updatePaymentLog(id, patch) {
+  if (session.demo) {
+    const db = demoLoad();
+    db.payments[id] = { ...db.payments[id], ...patch };
+    demoSave(db);
+    return;
+  }
+  const fs = await fsReady();
+  await fs.updateDoc(ref(fs, 'payments', id), patch);
+}
+
+// Chỉ dùng ở bản demo: giả lập SePay báo có tiền vào để thử quy trình tự xác nhận.
+export async function demoIncomingTransfer({ content, amount }) {
+  if (!session.demo) throw new Error('Chỉ dùng ở bản demo.');
+  const { extractCodes, applyTransfer } = await import('./core/payment.js');
+  const db = demoLoad();
+  const id = `demo${Date.now().toString(36)}`;
+  const codes = extractCodes(content);
+  const reg = Object.values(db.registrations).find((r) => codes.some((c) => r.playerCodes.includes(c)));
+  const log = { id, sepayId: id, amount: Number(amount) || 0, content, ref: 'DEMO', gateway: 'ACB', date: new Date().toLocaleString('vi-VN'), codes, regId: reg?.id || null, status: reg ? 'matched' : 'unmatched', at: nowMs() };
+  if (reg) {
+    const { payment, confirm } = applyTransfer(reg, currentSettings, { id, amount: log.amount, source: 'sepay', ref: 'DEMO', content, at: nowMs() });
+    db.registrations[reg.id] = { ...reg, payment, ...(confirm ? { status: 'confirmed' } : {}), updatedAt: nowMs() };
+  }
+  db.payments[id] = log;
+  demoSave(db);
+  return log;
 }
 
 export function watchSponsors(cb) {

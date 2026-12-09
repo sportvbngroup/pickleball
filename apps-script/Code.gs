@@ -6,6 +6,11 @@
  * vào hồ sơ. Một bộ hẹn giờ 10 phút quét lại các hồ sơ còn "Đang chờ gửi" để không sót thư.
  *
  * Cài đặt: xem docs/huong-dan-vbn-open.md, mục "Gửi email tự động".
+ *
+ * SePay: tiền vào tài khoản nhận lệ phí → SePay gọi Web app này (URL có ?sepay=<mã bí mật>) →
+ * Apps Script đọc mã VĐV trong nội dung chuyển khoản, cộng tiền vào hồ sơ, đủ tiền thì chuyển hồ sơ
+ * sang "Đã xác nhận tham gia" và gửi thư báo đã nhận lệ phí. Mọi giao dịch được ghi vào
+ * events/<giải>/payments để BTC xem và gán tay giao dịch chưa khớp. Chạy setupSepay() một lần để lấy URL.
  */
 
 const CONFIG = {
@@ -32,6 +37,15 @@ function doGet() {
 function doPost(e) {
   let body = {};
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { /* thân rỗng */ }
+  const params = (e && e.parameter) || {};
+  if (params.sepay !== undefined) {
+    try {
+      return json_(handleSepay_(String(params.sepay), body));
+    } catch (err) {
+      console.error('SePay', err);
+      return json_({ success: false, error: String((err && err.message) || err) });
+    }
+  }
   try {
     return json_(handle_(body));
   } catch (err) {
@@ -91,6 +105,9 @@ function settings_() {
     notifyEmail: s.notifyEmail || '',
     checkinNote: s.checkinNote || 'Đến bàn check-in của BTC trước giờ thi đấu và đưa mã QR cá nhân cho nhân sự quét. Mỗi VĐV check-in riêng.',
     packages: s.sponsorPackages || [],
+    feePerPlayer: s.feePerPlayer === undefined || s.feePerPlayer === null || s.feePerPlayer === '' ? 600000 : Number(s.feePerPlayer) || 0,
+    bankAccount: String(s.bankAccount || '10149337'),
+    autoConfirmPaid: s.autoConfirmPaid !== false,
   };
 }
 
@@ -179,6 +196,139 @@ function setup() {
   ScriptApp.newTrigger('sweep').timeBased().everyMinutes(10).create();
   const s = settings_();
   console.log('Đọc được cài đặt giải: ' + s.name + '. Hạn mức thư còn lại hôm nay: ' + MailApp.getRemainingDailyQuota());
+}
+
+/* ------------------------------ SePay: lệ phí ------------------------------ */
+
+/** Chạy một lần: tạo mã bí mật cho webhook SePay và in ra URL cần dán vào my.sepay.vn → Webhooks. */
+function setupSepay() {
+  const props = PropertiesService.getScriptProperties();
+  let token = props.getProperty('SEPAY_TOKEN');
+  if (!token) {
+    token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+    props.setProperty('SEPAY_TOKEN', token);
+  }
+  const url = ScriptApp.getService().getUrl();
+  console.log('URL webhook SePay (dán vào my.sepay.vn → Webhooks → Gọi đến URL):\n' + url + '?sepay=' + token);
+  return url + '?sepay=' + token;
+}
+
+// Mã VĐV trong nội dung chuyển khoản: "VBN DNN0001 DNN0002", "VBNDNN0001", "dnn-0001" → ['DNN-0001', ...].
+function extractCodes_(text) {
+  const s = String(text || '').toUpperCase();
+  const re = /(DNN|DN|NB)[\s\-_.]?(\d{4})(?!\d)/g;
+  const out = [];
+  let m;
+  while ((m = re.exec(s))) {
+    const code = m[1] + '-' + m[2];
+    if (out.indexOf(code) < 0) out.push(code);
+  }
+  return out;
+}
+
+function handleSepay_(token, data) {
+  const secret = PropertiesService.getScriptProperties().getProperty('SEPAY_TOKEN');
+  if (!secret || token !== secret) return { success: false, error: 'Sai mã bí mật.' };
+  if (!data || data.id === undefined || data.id === null) return { success: false, error: 'Thiếu dữ liệu giao dịch.' };
+  const logId = 'sp' + String(data.id).replace(/[^0-9A-Za-z_-]/g, '');
+  const logPath = eventPath_('payments/' + logId);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    if (fsGet_(logPath)) return { success: true, duplicate: true }; // SePay gửi lại: đã xử lý rồi
+    const s = settings_();
+    const amount = Math.round(Number(data.transferAmount) || 0);
+    const content = String(data.content || data.description || '');
+    const codes = extractCodes_(content + ' ' + (data.code || ''));
+    const log = {
+      id: logId, sepayId: String(data.id), amount: amount, content: content, ref: String(data.referenceCode || ''),
+      gateway: String(data.gateway || ''), date: String(data.transactionDate || ''), account: String(data.accountNumber || ''),
+      codes: codes, regId: null, status: 'unmatched', at: new Date(),
+    };
+    if (data.transferType !== 'in' || amount <= 0) {
+      log.status = 'ignored';
+      log.note = 'Không phải tiền vào';
+    } else {
+      // Tài khoản khác số đã cài: vẫn đối chiếu (mã VĐV đủ riêng), chỉ ghi chú để BTC để ý.
+      if (s.bankAccount && log.account && log.account.replace(/^0+/, '') !== s.bankAccount.replace(/^0+/, '')) log.note = 'Tiền vào tài khoản ' + log.account;
+      let found = null;
+      for (let i = 0; i < codes.length && !found; i++) found = fsFindRegByCode_(codes[i]);
+      if (found) {
+        log.status = 'matched';
+        log.regId = found.id;
+        log.codes = found.reg.playerCodes || codes;
+        applyPaymentToReg_(found, s, { id: logId, amount: amount, source: 'sepay', ref: log.ref, content: content, at: Date.now(), by: 'SePay' });
+      }
+    }
+    fsSet_(logPath, log);
+    return { success: true, status: log.status };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function fsFindRegByCode_(code) {
+  const url = FS_BASE + '/' + eventPath_() + ':runQuery';
+  const res = UrlFetchApp.fetch(url, {
+    method: 'post', contentType: 'application/json', headers: fsHeaders_(), muteHttpExceptions: true,
+    payload: JSON.stringify({ structuredQuery: {
+      from: [{ collectionId: 'registrations' }],
+      where: { fieldFilter: { field: { fieldPath: 'playerCodes' }, op: 'ARRAY_CONTAINS', value: { stringValue: code } } },
+      limit: 1,
+    } }),
+  });
+  if (res.getResponseCode() !== 200) throw new Error('Firestore query ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
+  const hit = JSON.parse(res.getContentText()).filter(function (r) { return r.document; })[0];
+  if (!hit) return null;
+  return { id: hit.document.name.split('/').pop(), reg: decodeFields_(hit.document.fields || {}) };
+}
+
+function applyPaymentToReg_(found, s, txn) {
+  const reg = found.reg;
+  const cur = reg.payment || {};
+  const txns = (cur.txns || []).filter(function (t) { return t && t.id !== txn.id; });
+  const amount = Math.max(0, Number(cur.amount) || 0) + txn.amount;
+  const due = Math.max(0, s.feePerPlayer) * ((reg.players || []).length || 1);
+  const status = due > 0 && amount >= due ? 'paid' : amount > 0 ? 'partial' : 'unpaid';
+  const payment = { status: status, amount: amount, due: due, txns: txns.concat([txn]).slice(-20), updatedAt: Date.now(), by: 'SePay' };
+  const fields = { payment: encode_(payment), updatedAt: encode_(new Date()) };
+  const mask = ['payment', 'updatedAt'];
+  const confirmNow = status === 'paid' && reg.status !== 'confirmed' && s.autoConfirmPaid;
+  if (confirmNow) { fields.status = encode_('confirmed'); mask.push('status'); }
+  const path = eventPath_('registrations/' + found.id);
+  const url = FS_BASE + '/' + path + '?' + mask.map(function (m) { return 'updateMask.fieldPaths=' + m; }).join('&') + '&currentDocument.exists=true';
+  const res = UrlFetchApp.fetch(url, {
+    method: 'patch', contentType: 'application/json', headers: fsHeaders_(), muteHttpExceptions: true,
+    payload: JSON.stringify({ fields: fields }),
+  });
+  if (res.getResponseCode() !== 200) throw new Error('Không ghi được lệ phí: ' + res.getContentText().slice(0, 300));
+  if (status === 'paid') {
+    try { sendPaidMail_(reg, found.id, s, amount); } catch (err) { console.error('Thư lệ phí', err); }
+  }
+}
+
+function sendPaidMail_(reg, id, s, amount) {
+  const link = CONFIG.SITE_URL + '#/ho-so/' + id;
+  groupByEmail_(reg.players || []).forEach(function (g) {
+    if (MailApp.getRemainingDailyQuota() < 1) return;
+    const names = g.players.map(function (p) { return p.name; }).join(' và ');
+    send_(s, g.email, '[' + s.name + '] Đã nhận lệ phí – ' + (reg.playerCodes || []).join(', '), shell_(s,
+      '<p>Chào ' + esc_(names) + ',</p>'
+      + '<p>BTC đã nhận lệ phí <b>' + esc_(money_(amount)) + '</b> cho hồ sơ <b>' + esc_((reg.playerCodes || []).join(', ')) + '</b>.'
+      + ' Hồ sơ của bạn đã được xác nhận tham gia <b>' + esc_(s.name) + '</b>.</p>'
+      + '<p><b>Cách check-in:</b> ' + esc_(s.checkinNote) + '</p>'
+      + '<p style="margin:20px 0"><a href="' + esc_(link) + '" style="background:' + RED + ';color:#fff;text-decoration:none;padding:12px 18px;border-radius:10px;font-weight:700;display:inline-block">Mở hồ sơ: mã QR và poster</a></p>'));
+  });
+}
+
+function fsSet_(path, obj) {
+  const fields = {};
+  Object.keys(obj).forEach(function (k) { fields[k] = encode_(obj[k]); });
+  const res = UrlFetchApp.fetch(FS_BASE + '/' + path, {
+    method: 'patch', contentType: 'application/json', headers: fsHeaders_(), muteHttpExceptions: true,
+    payload: JSON.stringify({ fields: fields }),
+  });
+  if (res.getResponseCode() !== 200) throw new Error('Firestore ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
 }
 
 /* ------------------------------ Nội dung thư ------------------------------ */

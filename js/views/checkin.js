@@ -1,6 +1,7 @@
-import { esc, icon, toast, fmtTime } from '../dom.js';
+import { esc, icon, toast, fmtTime, fmtMoney } from '../dom.js';
 import { isAdmin } from '../firebase.js';
-import { watchRegistrations, watchCheckins, checkIn, undoCheckIn } from '../store.js';
+import { watchRegistrations, watchCheckins, watchSettings, checkIn, undoCheckIn } from '../store.js';
+import { PAY_STATUS, paymentInfo } from '../core/payment.js';
 import { categoryName, REG_STATUS } from '../core/settings.js';
 import { extractCode } from '../core/registration.js';
 import { flattenPlayers, playerMatches } from '../core/stats.js';
@@ -18,6 +19,7 @@ export function render(el, { params }) {
   let stream = null;
   let raf = 0;
   let scanMsg = '';
+  let settings = null;
 
   const findPlayer = (c) => flattenPlayers(regs).find((p) => p.code === c);
 
@@ -30,6 +32,7 @@ export function render(el, { params }) {
     const fresh = justDone === p.code;
     const confirmed = p.reg.status === 'confirmed';
     const partnerCi = p.partner ? checkins[p.partner.code] : null;
+    const fee = settings && Number(settings.feePerPlayer) > 0 ? paymentInfo(p.reg, settings) : null;
     return `
       <div class="checkin-card ${ci ? (fresh ? 'done' : 'already') : ''}">
         <div class="row-between"><span class="code-tag" style="font-size:1.3rem">${esc(p.code)}</span><span class="pill pill-red">${esc(categoryName(p.reg.category))}</span></div>
@@ -37,9 +40,11 @@ export function render(el, { params }) {
         <dl class="kv">
           ${p.partner ? `<dt>Đồng đội</dt><dd>${esc(p.partner.name)} (${esc(p.partner.code)}) · ${partnerCi ? `đã check-in ${esc(fmtTime(partnerCi.at, false))}` : 'chưa check-in'}</dd>` : ''}
           <dt>Đăng ký</dt><dd><span class="pill ${confirmed ? 'pill-ok' : 'pill-warn'}">${esc(REG_STATUS[p.reg.status] || p.reg.status)}</span></dd>
+          ${fee ? `<dt>Lệ phí</dt><dd><span class="pill ${fee.status === 'paid' ? 'pill-ok' : fee.status === 'partial' ? 'pill-warn' : 'pill-red'}">${esc(PAY_STATUS[fee.status])}</span>${fee.status !== 'paid' ? ` <span class="small">còn thiếu ${esc(fmtMoney(fee.remaining))}</span>` : ''}</dd>` : ''}
           <dt>SĐT</dt><dd>${esc(p.phone)}</dd>
         </dl>
         ${!confirmed && !ci ? '<p class="note small" style="margin-top:10px">Hồ sơ chưa được BTC xác nhận tham gia. Kiểm tra với BTC trước khi check-in.</p>' : ''}
+        ${fee && fee.status !== 'paid' && !ci ? `<p class="note small" style="margin-top:10px">${p.partner ? 'Đôi này' : 'VĐV này'} chưa đóng đủ lệ phí (còn ${esc(fmtMoney(fee.remaining))}). Thu tiền hoặc báo BTC trước khi check-in.</p>` : ''}
         <div style="margin-top:14px">
           ${ci
             ? `<div class="${fresh ? 'okbox' : 'note'}" style="${fresh ? '' : 'background:var(--warn-soft);color:var(--warn)'}">${icon('check')} ${fresh ? 'Check-in thành công' : 'Đã check-in'} lúc ${esc(fmtTime(ci.at))}${ci.byName ? ` · ${esc(ci.byName)}` : ''}</div>
@@ -191,6 +196,7 @@ export function render(el, { params }) {
   const stops = [
     watchRegistrations((r) => { regs = r; loaded = true; draw(); }),
     watchCheckins((c) => { checkins = c; draw(); }),
+    watchSettings((x) => { settings = x; draw(); }),
   ];
   draw();
   return () => { stopScan(); stops.forEach((s) => s()); };
