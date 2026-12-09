@@ -10,7 +10,7 @@ import { validatePlayers, posterReady } from '../core/registration.js';
 import { playerRows, teamRows, toCsv, xlsxBlob, stamp } from '../core/export.js';
 import { renderPoster, posterBlob, posterFilename } from '../core/poster.js';
 import { siteUrl } from '../lib-loader.js';
-import { openCropper } from './cropper.js';
+import { pickPlayerPhoto } from './photo-pick.js';
 
 const PAGE = 60;
 
@@ -138,7 +138,7 @@ export function render(el, { query }) {
     async function build() {
       const photos = await Promise.all(reg.players.map((_, i) => getPhoto(reg.id, i)));
       const [logo, background, sponsorLogo] = await Promise.all([getAsset('logo'), getAsset('posterBg'), getMainSponsorLogo()]);
-      await renderPoster(canvas, { settings, reg: regById(reg.id) || reg, photos, logo, background, sponsorLogo });
+      await renderPoster(canvas, { settings, reg: regById(reg.id) || reg, photos, logo, background, sponsorLogo, getAsset });
       const missing = reg.players.filter((_, i) => !photos[i]).map((p) => p.name);
       body.querySelector('[data-p-note]').textContent = missing.length ? `Thiếu ảnh: ${missing.join(', ')}. Vào “Sửa” để tải ảnh cho VĐV.` : '';
     }
@@ -178,7 +178,10 @@ export function render(el, { query }) {
       const i = e.target.dataset.photo;
       if (i === undefined || !e.target.files?.[0]) return;
       try {
-        const data = await openCropper(e.target.files[0], `Ảnh ${reg.players[i].name}`);
+        const idx = Number(i);
+        const size = reg.players.length;
+        const partner = size > 1 ? (photos[1 - idx] || await getPhoto(reg.id, 1 - idx)) : '';
+        const data = await pickPlayerPhoto(e.target.files[0], { settings, category: reg.category, size, idx, partner, title: `Ảnh ${reg.players[idx].name}` });
         if (data) { photos[i] = data; body.querySelector(`[data-thumb="${i}"]`).innerHTML = `<img src="${data}" alt="">`; }
       } catch (err) { toast(err.message, 'error'); }
     });

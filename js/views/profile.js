@@ -4,7 +4,7 @@ import { categoryName, REG_STATUS, MAIL_STATUS } from '../core/settings.js';
 import { posterReady } from '../core/registration.js';
 import { renderPoster, posterBlob, posterFilename } from '../core/poster.js';
 import { qrSvg, siteUrl } from '../lib-loader.js';
-import { openCropper } from './cropper.js';
+import { pickPlayerPhoto } from './photo-pick.js';
 import { rememberReg } from './my-profiles.js';
 
 export const checkinUrl = (code) => siteUrl(`#/checkin/${code}`);
@@ -31,11 +31,11 @@ export function render(el, { params, query }) {
   async function drawPoster() {
     const canvas = el.querySelector('canvas.poster-preview');
     if (!canvas || !reg || !posterReady(reg) || !photoData.every(Boolean)) return;
-    const key = JSON.stringify([reg.players.map((p) => p.name), photoData.map((d) => d.length), settings.name, settings.posterTagline, (settings.featuredSponsors || []).filter((x) => x.packageId === 'main').map((x) => x.id)]);
+    const key = JSON.stringify([reg.players.map((p) => p.name), photoData.map((d) => d.length), settings.name, settings.posterTagline, settings.posterMode, settings.posterFramesAt, (settings.featuredSponsors || []).filter((x) => x.packageId === 'main').map((x) => x.id)]);
     if (canvas.dataset.key === key) return;
     canvas.dataset.key = key;
     const [logo, background, sponsorLogo] = await Promise.all([getAsset('logo'), getAsset('posterBg'), getMainSponsorLogo()]);
-    await renderPoster(canvas, { settings, reg, photos: photoData, logo, background, sponsorLogo });
+    await renderPoster(canvas, { settings, reg, photos: photoData, logo, background, sponsorLogo, getAsset });
     posterKey = key;
   }
 
@@ -141,7 +141,10 @@ export function render(el, { params, query }) {
     const file = t.files?.[0];
     if (!file) return;
     try {
-      const data = await openCropper(file, `Ảnh ${reg.players[idx].name}`);
+      const size = reg.players.length;
+      const data = await pickPlayerPhoto(file, {
+        settings, category: reg.category, size, idx, partner: size > 1 ? photoData[1 - idx] : '', title: `Ảnh ${reg.players[idx].name}`,
+      });
       if (!data) return;
       busyIdx = idx;
       draw();

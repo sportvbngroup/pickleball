@@ -95,7 +95,8 @@ function lazyWatch(start) {
 /* ------------------------------------------------------------------ */
 export function watchSettings(cb) {
   const emit = (raw) => { currentSettings = withDefaults(raw); cb(currentSettings); };
-  if (session.demo) return demoWatch((db) => emit(db.settings));
+  // Bản demo dùng khung poster BTC thiết kế để duyệt trước; web thật bật trong Cài đặt.
+  if (session.demo) return demoWatch((db) => emit({ posterMode: 'frame', ...(db.settings || {}) }));
   return lazyWatch(async () => {
     const fs = await fsReady();
     return fs.onSnapshot(evRef(fs), (snap) => emit(snap.exists() ? snap.data().settings : {}), (err) => { console.error(err); emit({}); });

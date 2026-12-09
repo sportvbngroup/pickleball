@@ -71,6 +71,7 @@ export const DEFAULT_SETTINGS = {
   mailEndpoint: 'https://script.google.com/macros/s/AKfycbwKAToTX-p_YPJ8HPbuoY_3AIdaji6WpWvV02QbPpsrzjjUS6fKeecxm-JVch7GEyu5/exec',
   checkinNote: 'Đến bàn check-in của BTC trước giờ thi đấu, mở email hoặc trang hồ sơ và đưa mã QR cá nhân cho nhân sự quét. Mỗi VĐV check-in riêng.',
   posterTagline: 'VẬN ĐỘNG VIÊN CHÍNH THỨC',
+  posterMode: 'classic', // 'frame' = khung BTC thiết kế (ảnh VĐV tách nền đặt vào ô), 'classic' = poster web tự dựng
   sponsorPackages: DEFAULT_PACKAGES,
   sponsorIntro: 'Đồng hành cùng giải để đưa thương hiệu đến cộng đồng pickleball. Mức tài trợ và quyền lợi dưới đây là dự kiến, BTC sẽ trao đổi chi tiết khi liên hệ.',
 };
@@ -86,6 +87,7 @@ export function withDefaults(saved = {}) {
   });
   if (!Array.isArray(s.featuredSponsors)) s.featuredSponsors = [];
   if (!['single', 'pair'].includes(s.newbieMode)) s.newbieMode = 'single';
+  if (!['frame', 'classic'].includes(s.posterMode)) s.posterMode = 'classic';
   return s;
 }
 

@@ -4,12 +4,17 @@ import { watchSettings, saveSettings, getAsset, saveAsset, resetDemo, getMainSpo
 import { randomId } from '../core/registration.js';
 import { compressLogo, compressPosterBg } from '../core/image.js';
 import { renderPoster } from '../core/poster.js';
+import { prepareCustomFrame, frameAssetName, holeAssetName } from '../core/frame.js';
+import { loadImageFromFile } from '../core/image.js';
+import { categoryName, CATEGORY_IDS } from '../core/settings.js';
 
 export function render(el) {
   if (!isAdmin()) { el.innerHTML = '<div class="container"><div class="card">Chỉ quản trị viên xem được mục này.</div></div>'; return null; }
   let settings = null;
   let packages = null;
   let assets = { logo: '', posterBg: '' };
+  const frames = {}; // khung BTC tải lên theo nội dung (rỗng = khung mặc định)
+  let previewCat = 'DNN';
   let dirty = false;
 
   const text = (name, label, hint = '', type = 'text') => `
@@ -39,6 +44,7 @@ export function render(el) {
     if (!settings) return;
     const logo = safeImg(assets.logo);
     const bg = safeImg(assets.posterBg);
+    const frameMode = settings.posterMode === 'frame';
     el.innerHTML = `
       <div class="container narrow">
         <h1>Cài đặt giải</h1>
@@ -75,11 +81,27 @@ export function render(el) {
                 <div class="row gap"><label class="btn btn-small btn-ghost">Tải logo<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-asset="logo" hidden></label>
                 ${logo ? '<button type="button" class="btn btn-small btn-ghost" data-remove="logo">Gỡ</button>' : ''}</div></div>
               <span class="field-hint">PNG nền trong suốt. Dùng ở thanh trên, landing và poster.</span></div>
+            <div class="field"><span class="field-label">Kiểu poster VĐV</span>
+              <label class="check"><input type="radio" name="posterMode" value="frame" ${frameMode ? 'checked' : ''}> <span><b>Khung BTC thiết kế</b>: ảnh VĐV tự tách nền, đặt vào ô trắng của khung</span></label>
+              <label class="check"><input type="radio" name="posterMode" value="classic" ${frameMode ? '' : 'checked'}> <span><b>Poster web tự dựng</b> (mẫu đỏ – navy cũ)</span></label></div>
+            <div class="stack" ${frameMode ? '' : 'hidden'}>
+              <div class="frame-grid">${CATEGORY_IDS.map((c) => `
+                <div class="frame-item">
+                  <img src="${safeImg(frames[c]) || `assets/poster/frame-${c}.jpg`}" alt="Khung ${esc(categoryName(c))}">
+                  <div class="small"><b>${esc(categoryName(c))}</b><br><span class="muted">${frames[c] ? 'BTC tải lên' : 'Mặc định'}</span></div>
+                  <label class="btn btn-small btn-ghost">Thay<input type="file" accept="image/png,image/jpeg,image/webp" data-frame="${c}" hidden></label>
+                  ${frames[c] ? `<button type="button" class="btn btn-small btn-ghost" data-frame-reset="${c}">Mặc định</button>` : ''}
+                </div>`).join('')}</div>
+              <span class="field-hint">Khung 1080×1350 (hoặc cùng tỷ lệ 4:5). Ô ảnh VĐV là phần trong suốt của file PNG, hoặc ô trắng liền khối ở giữa khung. Tên và mã VĐV in ở khoảng trống dưới dải “VẬN ĐỘNG VIÊN CHÍNH THỨC”.</span>
+            </div>
+            <div class="stack" ${frameMode ? 'hidden' : ''}>
             ${text('posterTagline', 'Dòng chữ trên poster', 'Ví dụ: VẬN ĐỘNG VIÊN CHÍNH THỨC')}
             <div class="field"><span class="field-label">Nền poster đã duyệt (tuỳ chọn)</span>
               <div class="row gap"><label class="btn btn-small btn-ghost">Tải nền 1080×1350<input type="file" accept="image/*" data-asset="posterBg" hidden></label>
               ${bg ? '<button type="button" class="btn btn-small btn-ghost" data-remove="posterBg">Dùng mẫu mặc định</button>' : ''}</div>
               <span class="field-hint">Khi BTC chốt mẫu, xuất file nền 1080×1350 có sẵn logo, tên giải và chừa ô ảnh: ô 1 VĐV ở giữa (x 260–820, y 392–1092); ô đôi hai bên (x 70–520 và 560–1010, y 420–982). Tên VĐV in phía dưới ô ảnh.</span></div>
+            </div>
+            ${frameMode ? `<div class="seg" role="group" aria-label="Xem trước">${CATEGORY_IDS.map((c) => `<button type="button" data-preview-cat="${c}" aria-pressed="${previewCat === c}">${esc(categoryName(c))}</button>`).join('')}</div>` : ''}
             <canvas class="poster-preview" width="1080" height="1350" data-preview></canvas>
             <p class="muted small center">Xem trước poster với dữ liệu mẫu.</p>
           </section>
@@ -100,13 +122,14 @@ export function render(el) {
   async function drawPreview() {
     const canvas = el.querySelector('[data-preview]');
     if (!canvas) return;
-    const sample = {
-      category: 'DNN',
-      players: [{ name: 'Nguyễn Văn An', code: 'DNN-0001' }, { name: 'Trần Thị Bình', code: 'DNN-0002' }],
-      playerCodes: ['DNN-0001', 'DNN-0002'],
-    };
+    const merged = { ...settings, ...readSimple() };
+    const cat = merged.posterMode === 'frame' ? previewCat : 'DNN';
+    const pair = cat !== 'NB' || merged.newbieMode === 'pair';
+    const names = [['Nguyễn Văn An', 'Trần Thị Bình'], ['Lê Hoàng Nam', 'Phạm Minh Tuấn'], ['Võ Thanh Hà', 'Đỗ Quốc Huy']][CATEGORY_IDS.indexOf(cat)];
+    const players = (pair ? names : names.slice(0, 1)).map((name, i) => ({ name, code: `${cat}-000${i + 1}` }));
+    const sample = { category: cat, players, playerCodes: players.map((p) => p.code) };
     const sponsorLogo = await getMainSponsorLogo().catch(() => '');
-    await renderPoster(canvas, { settings: { ...settings, ...readSimple() }, reg: sample, photos: [], logo: assets.logo, background: assets.posterBg, sponsorLogo });
+    await renderPoster(canvas, { settings: merged, reg: sample, photos: [], logo: assets.logo, background: assets.posterBg, sponsorLogo, getAsset });
   }
 
   function readPackages() {
@@ -129,12 +152,38 @@ export function render(el) {
       .forEach((k) => { out[k] = f.elements[k].value.trim(); });
     out.registrationOpen = f.elements.registrationOpen.checked;
     out.newbieMode = f.elements.newbieMode.value;
+    out.posterMode = f.elements.posterMode.value === 'frame' ? 'frame' : 'classic';
     return out;
   }
 
   el.addEventListener('input', () => { dirty = true; });
   el.addEventListener('change', async (e) => {
     if (['name', 'posterTagline', 'dateText', 'venue', 'organizer'].includes(e.target.name)) drawPreview();
+    if (e.target.name === 'posterMode' || e.target.name === 'newbieMode') {
+      settings = { ...settings, ...readSimple() };
+      readPackages();
+      draw();
+      return;
+    }
+    const fcat = e.target.dataset.frame;
+    if (fcat && e.target.files?.[0]) {
+      try {
+        const img = await loadImageFromFile(e.target.files[0]);
+        const { frame, hole } = await prepareCustomFrame(img);
+        await saveAsset(holeAssetName(fcat), hole);
+        await saveAsset(frameAssetName(fcat), frame);
+        await saveSettings({ posterFramesAt: Date.now() });
+        frames[fcat] = frame;
+        previewCat = fcat;
+        toast(`Đã lưu khung ${categoryName(fcat)}.`);
+        settings = { ...settings, ...readSimple() };
+        readPackages();
+        draw();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+      return;
+    }
     const asset = e.target.dataset.asset;
     if (!asset || !e.target.files?.[0]) return;
     try {
@@ -152,6 +201,24 @@ export function render(el) {
     }
   });
   el.addEventListener('click', async (e) => {
+    const pc = e.target.closest('[data-preview-cat]')?.dataset.previewCat;
+    if (pc) {
+      previewCat = pc;
+      el.querySelectorAll('[data-preview-cat]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.previewCat === pc)));
+      drawPreview();
+      return;
+    }
+    const fr = e.target.closest('[data-frame-reset]')?.dataset.frameReset;
+    if (fr) {
+      await saveAsset(frameAssetName(fr), '');
+      await saveAsset(holeAssetName(fr), '');
+      await saveSettings({ posterFramesAt: Date.now() });
+      frames[fr] = '';
+      settings = { ...settings, ...readSimple() };
+      readPackages();
+      draw();
+      return;
+    }
     const rem = e.target.closest('[data-remove]')?.dataset.remove;
     if (rem) {
       await saveAsset(rem, '');
@@ -197,7 +264,11 @@ export function render(el) {
     }
   });
 
-  Promise.all([getAsset('logo'), getAsset('posterBg')]).then(([logo, posterBg]) => { assets = { logo, posterBg }; draw(); });
+  Promise.all([getAsset('logo'), getAsset('posterBg'), ...CATEGORY_IDS.map((c) => getAsset(frameAssetName(c)))]).then(([logo, posterBg, ...fr]) => {
+    assets = { logo, posterBg };
+    CATEGORY_IDS.forEach((c, i) => { frames[c] = fr[i] || ''; });
+    draw();
+  });
   return watchSettings((s) => {
     if (dirty && settings) return; // đang sửa dở thì không ghi đè
     settings = s;

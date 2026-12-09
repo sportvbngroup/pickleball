@@ -257,6 +257,16 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .crop-canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 .crop-guide { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px rgba(255,255,255,.8); border-radius: 14px; }
 .crop-guide::after { content: ""; position: absolute; left: 30%; right: 30%; top: 18%; bottom: 42%; border: 2px dashed rgba(255,255,255,.55); border-radius: 50%; }
+.fe-stage { margin: 0 auto; border-radius: 14px; overflow: hidden; touch-action: none; background: #fff; box-shadow: 0 0 0 1px var(--line, #e3e7ee); }
+.fe-canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.fe-mode { display: flex; width: 100%; }
+.fe-mode button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.fe-mode button:disabled { opacity: .45; cursor: default; }
+.fe-progress { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; font-weight: 600; color: var(--navy); }
+.fe-progress .bar { height: 6px; border-radius: 3px; background: #dfe4ec; margin-top: 8px; overflow: hidden; }
+.fe-progress .bar i { display: block; height: 100%; background: var(--red); transition: width .2s; }
+.link-btn { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--red-dark); text-decoration: underline; cursor: pointer; }
+.btn:disabled { opacity: .5; cursor: default; }
 
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabbar-h) + 18px + env(safe-area-inset-bottom)); z-index: 60; background: var(--navy); color: #fff; padding: 12px 18px; border-radius: 12px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.2); max-width: calc(100% - 32px); }
 .toast[data-kind="error"] { background: var(--red); }
@@ -338,3 +348,7 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .pkg-full { opacity: .75; cursor: default; background: var(--surface-2); }
 .pkg-full:hover { border-color: var(--line); }
 .pkg .pill { width: fit-content; }
+.frame-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.frame-item { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.frame-item img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
+.frame-item .btn { justify-content: center; }

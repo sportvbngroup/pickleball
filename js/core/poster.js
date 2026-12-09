@@ -3,6 +3,7 @@
 import { categoryName } from './settings.js';
 import { loadImage } from './image.js';
 import { safeImg } from '../dom.js';
+import { loadFrame, slotRect, drawInSlot, drawSilhouette, isOpaquePhoto, NAME_BAND } from './frame.js';
 
 export const POSTER_W = 1080;
 export const POSTER_H = 1350;
@@ -147,8 +148,72 @@ function drawRibbon(ctx, text, cy) {
   ctx.textBaseline = 'alphabetic';
 }
 
-export async function renderPoster(canvas, { settings, reg, photos = [], logo = '', background = '', sponsorLogo = '' }) {
+// Poster theo khung BTC thiết kế: nền trắng → ảnh VĐV → khung (đục lỗ) → tên, mã VĐV, logo nhà tài trợ chính.
+async function renderFramePoster(canvas, { reg, photos, sponsorLogo, getAsset }) {
+  const frame = await loadFrame(reg.category, getAsset);
+  const ctx = canvas.getContext('2d');
+  const size = reg.players.length;
+  const [sponsorImg, ...photoImgs] = await Promise.all([
+    safeImg(sponsorLogo) ? loadImage(sponsorLogo).catch(() => null) : null,
+    ...reg.players.map((_, i) => (safeImg(photos[i]) ? loadImage(photos[i]).catch(() => null) : null)),
+  ]);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, POSTER_W, POSTER_H);
+  reg.players.forEach((_, i) => {
+    const slot = slotRect(frame.box, size, i, isOpaquePhoto(photos[i]));
+    if (photoImgs[i]) drawInSlot(ctx, photoImgs[i], slot);
+    else drawSilhouette(ctx, slot);
+  });
+  ctx.drawImage(frame.overlay, 0, 0, POSTER_W, POSTER_H);
+
+  // Tên + mã VĐV trong khoảng trống dưới dải "VẬN ĐỘNG VIÊN CHÍNH THỨC".
+  const { bottom } = NAME_BAND;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  const cols = size > 1 ? [{ x: 292, w: 450 }, { x: 788, w: 450 }] : [{ x: POSTER_W / 2, w: 820 }];
+  reg.players.forEach((p, i) => {
+    const { x, w } = cols[i];
+    const name = p.name.toUpperCase();
+    ctx.fillStyle = NAVY;
+    fitFont(ctx, name, 900, size > 1 ? 42 : 56, 22, w);
+    ctx.fillText(name, x, bottom - 44);
+    ctx.fillStyle = RED;
+    ctx.font = `800 ${size > 1 ? 24 : 28}px ${FONT}`;
+    ctx.fillText(p.code || '', x, bottom - 8);
+  });
+
+  // Nhà tài trợ chính: ô trắng nhỏ ở góc trên bên trái (vùng trống của khung).
+  if (sponsorImg) {
+    const sh = 50;
+    const iw = sponsorImg.naturalWidth || sponsorImg.width;
+    const ih = sponsorImg.naturalHeight || sponsorImg.height;
+    const sw = Math.min(220, (iw / ih) * sh);
+    const bx = 36; const by = 22; const bw = sw + 112; const bh = 66;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.12)';
+    ctx.shadowBlur = 10;
+    roundRect(ctx, bx, by, bw, bh, 12);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = RED;
+    ctx.textAlign = 'left';
+    ctx.font = `800 14px ${FONT}`;
+    ctx.fillText('TÀI TRỢ', bx + 14, by + 30);
+    ctx.fillText('CHÍNH', bx + 14, by + 48);
+    ctx.drawImage(sponsorImg, bx + 94, by + (bh - sh) / 2, sw, sh);
+    ctx.textAlign = 'center';
+  }
+  return canvas;
+}
+
+export async function renderPoster(canvas, { settings, reg, photos = [], logo = '', background = '', sponsorLogo = '', getAsset = null }) {
   await ensureFonts();
+  if (settings.posterMode === 'frame') {
+    canvas.width = POSTER_W;
+    canvas.height = POSTER_H;
+    return renderFramePoster(canvas, { reg, photos, sponsorLogo, getAsset });
+  }
   canvas.width = POSTER_W;
   canvas.height = POSTER_H;
   const ctx = canvas.getContext('2d');

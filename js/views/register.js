@@ -2,7 +2,7 @@ import { esc, icon, toast, safeImg } from '../dom.js';
 import { watchSettings, submitRegistration, getRegistration, savePhoto, requestMail, StoreError } from '../store.js';
 import { categories, category as catInfo, CATEGORY_IDS } from '../core/settings.js';
 import { validatePlayers, randomId } from '../core/registration.js';
-import { openCropper } from './cropper.js';
+import { pickPlayerPhoto } from './photo-pick.js';
 import { rememberReg } from './my-profiles.js';
 
 const DRAFT_KEY = 'vbn-reg-draft';
@@ -157,7 +157,10 @@ export function render(el, { params }) {
       if (!file) return;
       readForm();
       try {
-        const data = await openCropper(file, `Ảnh VĐV ${idx + 1}`);
+        const size = catInfo(draft.category, settings).size;
+        const data = await pickPlayerPhoto(file, {
+          settings, category: draft.category, size, idx, partner: size > 1 ? photos[1 - idx] : '', title: `Ảnh VĐV ${idx + 1}`,
+        });
         if (data) {
           photos[idx] = data;
           errors = errors.filter((x) => !(x.idx === idx && x.field === 'photo'));
