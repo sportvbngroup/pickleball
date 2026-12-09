@@ -97,6 +97,7 @@ function renderChrome() {
 async function renderLogo() {
   const logo = safeImg(await getAsset('logo').catch(() => ''));
   const el = document.getElementById('brand-logo');
+  if (!el) return; // thanh trên cùng không còn hiện logo VBN GROUP (09/12/2026)
   el.innerHTML = logo ? `<img src="${logo}" alt="">` : '<span class="ball"></span>';
 }
 
