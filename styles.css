@@ -353,3 +353,9 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .frame-item img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
 .frame-item .btn { justify-content: center; }
 [hidden] { display: none !important; }
+.hero-venue { color: #fff; display: inline-flex; align-items: center; gap: 6px; text-decoration: underline; text-underline-offset: 3px; }
+.venue-card { display: grid; gap: 14px; padding: 16px; }
+.venue-text { display: grid; gap: 8px; justify-items: start; }
+.venue-text b { display: inline-flex; gap: 6px; align-items: flex-start; color: var(--navy); }
+.venue-map { width: 100%; height: 260px; border: 0; border-radius: 12px; background: var(--surface-2); }
+@media (min-width: 720px) { .venue-card { grid-template-columns: 1fr 1.4fr; align-items: center; } .venue-map { height: 300px; } }

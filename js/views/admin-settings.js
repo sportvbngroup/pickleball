@@ -55,7 +55,8 @@ export function render(el) {
             ${text('organizer', 'Đơn vị tổ chức')}
             ${text('tagline', 'Khẩu hiệu ngắn')}
             ${text('dateText', 'Thời gian', 'Ví dụ: Chủ nhật 18/01/2027, 7:00')}
-            ${text('venue', 'Địa điểm')}
+            ${text('venue', 'Địa điểm', 'Để trống thì dùng sân Pickleball Thanh Đa – 1017 Bình Quới.')}
+            ${text('venueMap', 'Link Google Maps của sân', 'Mở sân trên Google Maps → Chia sẻ → Sao chép liên kết, rồi dán vào đây.', 'url')}
             ${text('intro', 'Giới thiệu ngắn trên landing', '', 'textarea')}
             ${text('hotline', 'Hotline BTC', '', 'tel')}
             ${text('contactEmail', 'Email liên hệ của giải', 'Hiện ở landing, chân email và làm địa chỉ trả lời thư.', 'email')}
@@ -149,7 +150,7 @@ export function render(el) {
     const f = el.querySelector('[data-settings]');
     if (!f) return {};
     const out = {};
-    ['name', 'organizer', 'tagline', 'dateText', 'venue', 'intro', 'hotline', 'contactEmail', 'checkinNote', 'mailEndpoint', 'notifyEmail', 'posterTagline', 'sponsorIntro']
+    ['name', 'organizer', 'tagline', 'dateText', 'venue', 'venueMap', 'intro', 'hotline', 'contactEmail', 'checkinNote', 'mailEndpoint', 'notifyEmail', 'posterTagline', 'sponsorIntro']
       .forEach((k) => { out[k] = f.elements[k].value.trim(); });
     out.registrationOpen = f.elements.registrationOpen.checked;
     out.newbieMode = f.elements.newbieMode.value;

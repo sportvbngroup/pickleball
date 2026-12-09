@@ -56,12 +56,27 @@ export const DEFAULT_PACKAGES = [
   ] },
 ];
 
+// Sân thi đấu (BTC gửi 09/12/2026). Để trống trong Cài đặt thì dùng giá trị này.
+export const DEFAULT_VENUE = 'Sân Pickleball Thanh Đa – 1017 Bình Quới, Cư xá Thanh Đa, P. Bình Quới, TP. Hồ Chí Minh';
+export const DEFAULT_VENUE_MAP = 'https://www.google.com/maps?q=Pickleball+Thanh+%C4%90a+%7C+Pickleball+B%C3%ACnh+Qu%E1%BB%9Bi+%7C+Pickleball+B%C3%ACnh+Th%E1%BA%A1nh+%7C+Thanh+%C4%90a+Pickleball,+1017+B%C3%ACnh+Qu%E1%BB%9Bi,+C%C6%B0+x%C3%A1+Thanh+%C4%90a,+B%C3%ACnh+Qu%E1%BB%9Bi,+H%E1%BB%93+Ch%C3%AD+Minh&ftid=0x317527003bc2af8b:0x8355fdaaf8dfe5cd';
+const VENUE_EMBED_QUERY = 'Pickleball Thanh Đa, 1017 Bình Quới, Cư xá Thanh Đa, Bình Quới, Hồ Chí Minh';
+
+// Link bản đồ nhúng (không cần khoá API).
+export function venueEmbedUrl(settings) {
+  const q = settings.venueMap === DEFAULT_VENUE_MAP || !settings.venue ? VENUE_EMBED_QUERY : settings.venue;
+  return `https://www.google.com/maps?q=${encodeURIComponent(q)}&output=embed`;
+}
+
+// Chỉ nhận link http(s) cho nút bản đồ.
+export const safeMapUrl = (url) => (/^https:\/\/[^\s"'<>]+$/i.test(url || '') ? url : '');
+
 export const DEFAULT_SETTINGS = {
   name: 'VBN OPEN',
   organizer: 'VBN GROUP',
   tagline: 'Giải Pickleball mở rộng',
   dateText: '',
   venue: '',
+  venueMap: '',
   intro: 'Sân chơi pickleball dành cho cộng đồng: thi đấu hết mình, kết nối và lan toả tinh thần thể thao.',
   registrationOpen: true,
   newbieMode: 'single', // 'single' = đăng ký cá nhân, 'pair' = đăng ký theo đôi
@@ -91,6 +106,8 @@ export function withDefaults(saved = {}) {
   if (!Array.isArray(s.featuredSponsors)) s.featuredSponsors = [];
   if (!['single', 'pair'].includes(s.newbieMode)) s.newbieMode = 'single';
   s.posterMode = ['frame', 'classic'].includes(s.posterStyle) ? s.posterStyle : 'frame';
+  if (!String(s.venue || '').trim()) s.venue = DEFAULT_VENUE;
+  if (!String(s.venueMap || '').trim()) s.venueMap = s.venue === DEFAULT_VENUE ? DEFAULT_VENUE_MAP : '';
   return s;
 }
 

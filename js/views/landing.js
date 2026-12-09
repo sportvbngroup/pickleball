@@ -1,6 +1,6 @@
 import { esc, icon, fmtMoney, safeImg } from '../dom.js';
 import { watchSettings, getAsset, getCachedSettings } from '../store.js';
-import { categories, featuredSorted, packageFull, packageLabel } from '../core/settings.js';
+import { categories, featuredSorted, packageFull, packageLabel, safeMapUrl, venueEmbedUrl } from '../core/settings.js';
 import { sponsorAssetName } from '../store.js';
 import { myRegs } from './my-profiles.js';
 
@@ -61,7 +61,9 @@ export function render(el) {
           <div class="tagline">${esc(s.tagline)}</div>
           <div class="hero-meta">
             ${s.dateText ? `<span>${icon('calendar')} ${esc(s.dateText)}</span>` : ''}
-            ${s.venue ? `<span>${icon('pin')} ${esc(s.venue)}</span>` : ''}
+            ${s.venue ? (safeMapUrl(s.venueMap)
+              ? `<a class="hero-venue" href="${esc(safeMapUrl(s.venueMap))}" target="_blank" rel="noopener">${icon('pin')} ${esc(s.venue.split(' – ')[0])}</a>`
+              : `<span>${icon('pin')} ${esc(s.venue)}</span>`) : ''}
           </div>
           <div class="hero-cta">
             ${s.registrationOpen
@@ -90,6 +92,18 @@ export function render(el) {
               </a>`).join('')}
           </div>
         </section>
+
+        ${s.venue ? `<section class="section">
+          <h2 class="section-title">Địa điểm thi đấu</h2>
+          <div class="card venue-card">
+            <div class="venue-text">
+              <b>${icon('pin')} ${esc(s.venue)}</b>
+              ${s.dateText ? `<span class="muted small">${icon('calendar')} ${esc(s.dateText)}</span>` : ''}
+              ${safeMapUrl(s.venueMap) ? `<a class="btn btn-small" href="${esc(safeMapUrl(s.venueMap))}" target="_blank" rel="noopener">${icon('pin')} Chỉ đường (Google Maps)</a>` : ''}
+            </div>
+            <iframe class="venue-map" title="Bản đồ ${esc(s.venue)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="${esc(venueEmbedUrl(s))}"></iframe>
+          </div>
+        </section>` : ''}
 
         <section class="section">
           <h2 class="section-title">Đăng ký thế nào?</h2>
