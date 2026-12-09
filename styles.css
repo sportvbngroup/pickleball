@@ -359,3 +359,6 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .venue-text b { display: inline-flex; gap: 6px; align-items: flex-start; color: var(--navy); }
 .venue-map { width: 100%; height: 260px; border: 0; border-radius: 12px; background: var(--surface-2); }
 @media (min-width: 720px) { .venue-card { grid-template-columns: 1fr 1.4fr; align-items: center; } .venue-map { height: 300px; } }
+.site-credit { display: grid; gap: 4px; max-width: 640px; margin: 8px auto 0; padding: 18px 16px 22px; text-align: center; font-size: .82rem; color: var(--muted); border-top: 1px solid var(--line); }
+.site-credit b { color: var(--navy); font-size: .9rem; }
+.site-credit a { color: var(--red); font-weight: 700; }

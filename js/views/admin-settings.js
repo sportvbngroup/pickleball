@@ -54,7 +54,7 @@ export function render(el) {
             ${text('name', 'Tên hiển thị của giải', 'Ví dụ VBN OPEN hoặc VBN CUP. Đổi ở đây là landing, poster và email đổi theo.')}
             ${text('organizer', 'Đơn vị tổ chức')}
             ${text('tagline', 'Khẩu hiệu ngắn')}
-            ${text('dateText', 'Thời gian', 'Ví dụ: Chủ nhật 18/01/2027, 7:00')}
+            ${text('dateText', 'Thời gian', 'Ví dụ: Thứ Bảy, 09/01/2027, 7:00. Để trống thì dùng Thứ Bảy, 09/01/2027.')}
             ${text('venue', 'Địa điểm', 'Để trống thì dùng sân Pickleball Thanh Đa – 1017 Bình Quới.')}
             ${text('venueMap', 'Link Google Maps của sân', 'Mở sân trên Google Maps → Chia sẻ → Sao chép liên kết, rồi dán vào đây.', 'url')}
             ${text('intro', 'Giới thiệu ngắn trên landing', '', 'textarea')}
