@@ -174,7 +174,11 @@ async function renderFramePoster(canvas, { reg, photos, sponsorLogo, getAsset })
   const codeSize = Math.min(size > 1 ? 24 : 28, Math.round(band * 0.3));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  const cols = size > 1 ? [{ x: 292, w: 450 }, { x: 788, w: 450 }] : [{ x: POSTER_W / 2, w: 820 }];
+  let cols = size > 1 ? [{ x: 292, w: 450 }, { x: 788, w: 450 }] : [{ x: POSTER_W / 2, w: 820 }];
+  if (size > 1 && frame.kind === 'open') {
+    // Tên căn giữa dưới thẻ ảnh của từng người.
+    cols = [0, 1].map((i) => { const r = slotRect(frame, 2, i, true); return { x: r.x + r.w / 2, w: Math.min(410, r.w + 10) }; });
+  }
   reg.players.forEach((p, i) => {
     const { x, w } = cols[i];
     const name = p.name.toUpperCase();

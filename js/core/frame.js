@@ -6,9 +6,10 @@ import { loadImage } from './image.js';
 export const FRAME_W = 1080;
 export const FRAME_H = 1350;
 
-// Khung mặc định đi kèm web. Đôi nam, Đôi nam nữ: khung có ô trắng (BTC gửi 08/12/2026).
-// Newbie: khung mở, không có ô; ảnh VĐV đặt thành thẻ ảnh ở khoảng trống giữa khung (BTC gửi 09/12/2026).
-const DEFAULT_HAS_HOLE = { DN: true, DNN: true, NB: false };
+// Khung mặc định đi kèm web: khung mở, không có ô (mẫu Newbie BTC gửi 09/12/2026; Đôi nam, Đôi nam nữ
+// lấy cùng mẫu, thay nhãn nội dung). Ảnh VĐV đặt thành thẻ ảnh ở khoảng trống giữa khung, đôi thì mỗi người một bên.
+// Khung có ô ảnh (PNG trong suốt hoặc ô trắng) vẫn dùng được khi BTC tải lên trong Cài đặt.
+const DEFAULT_HAS_HOLE = { DN: false, DNN: false, NB: false };
 const DEFAULT_URL = (cat) => `assets/poster/frame-${cat}.jpg`;
 const DEFAULT_HOLE_URL = (cat) => `assets/poster/frame-${cat}-hole.png`;
 // Khung mở: vùng trống giữa tiêu đề và dải "VẬN ĐỘNG VIÊN CHÍNH THỨC".
@@ -145,7 +146,7 @@ function roundPath(ctx, x, y, w, h, r) {
 // Vẽ ảnh một VĐV lên poster theo kiểu khung.
 export function drawPlayer(ctx, frame, img, slot, opaque) {
   if (frame.kind === 'open' && opaque) {
-    withCard(ctx, slot, () => (img ? drawInSlot(ctx, img, slot) : drawSilhouette(ctx, slot)));
+    withCard(ctx, slot, () => (img ? drawInSlot(ctx, img, slot, true) : drawSilhouette(ctx, slot)));
     return;
   }
   if (img) drawInSlot(ctx, img, slot);
@@ -154,7 +155,7 @@ export function drawPlayer(ctx, frame, img, slot, opaque) {
 
 // Vẽ ảnh VĐV vào ô. Ảnh đã căn sẵn đúng tỷ lệ ô thì phủ kín ô;
 // ảnh cũ (khung 4:5 trước khi có khung mới) thì đặt cao bằng ô, căn giữa, chân ảnh chạm đáy ô.
-export function drawInSlot(ctx, img, slot) {
+export function drawInSlot(ctx, img, slot, forceCover = false) {
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
   ctx.save();
@@ -163,7 +164,7 @@ export function drawInSlot(ctx, img, slot) {
   ctx.clip();
   const ia = iw / ih;
   const sa = slot.w / slot.h;
-  if (Math.abs(ia - sa) / sa < 0.12) {
+  if (forceCover || Math.abs(ia - sa) / sa < 0.12) {
     const s = Math.max(slot.w / iw, slot.h / ih);
     ctx.drawImage(img, slot.x + (slot.w - iw * s) / 2, slot.y + (slot.h - ih * s) / 2, iw * s, ih * s);
   } else {
