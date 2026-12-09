@@ -10,7 +10,6 @@ const DEFAULT_TITLE = 'assets/hero-title.png?v=20261209';
 export function render(el) {
   // Vẽ ngay bằng cài đặt mặc định/đã có, cập nhật khi Firestore trả về.
   let settings = getCachedSettings();
-  let logo = '';
   let titleImg = '';
   const sponsorLogos = new Map();
 
@@ -60,7 +59,6 @@ export function render(el) {
     el.innerHTML = `
       <section class="hero">
         <div class="hero-inner">
-          <span class="hero-logo">${logo ? `<img src="${logo}" alt="${esc(s.organizer)}">` : esc(s.organizer)}</span>
           ${titleImg || s.name.trim().toUpperCase() === 'VBN OPEN'
             ? `<h1 class="hero-title"><img src="${titleImg || DEFAULT_TITLE}" alt="${esc(s.name)}"></h1>`
             : `<h1>${esc(s.name)}</h1><div class="tagline">${esc(s.tagline)}</div>`}
@@ -144,7 +142,6 @@ export function render(el) {
   }
 
   draw();
-  getAsset('logo').then((d) => { logo = safeImg(d); draw(); }).catch(() => {});
   getAsset('heroTitle').then((d) => { titleImg = safeImg(d); if (titleImg) draw(); }).catch(() => {});
   return watchSettings((s) => { settings = s; loadSponsorLogos(); draw(); });
 }
