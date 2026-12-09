@@ -1,6 +1,6 @@
 import { esc, icon, toast, openModal, fmtTime, fmtMoney, downloadBlob, safeImg, toDate } from '../dom.js';
 import { isAdmin } from '../firebase.js';
-import { watchSponsors, watchSettings, updateSponsor, getSponsorLogo, requestMail, addManualSponsor, saveSettings, saveAsset, getAsset, sponsorAssetName } from '../store.js';
+import { watchSponsors, watchSettings, updateSponsor, getSponsorLogo, saveSponsorLogo, requestMail, addManualSponsor, saveSettings, saveAsset, getAsset, sponsorAssetName } from '../store.js';
 import { SPONSOR_STATUS, MAIL_STATUS, OTHER_PACKAGE, packageLabel, packageFull, featuredSorted } from '../core/settings.js';
 import { compressLogo, shrinkDataUrl } from '../core/image.js';
 import { isValidEmail, isValidPhone, normalizeEmail, normalizePhone, normalizeName } from '../core/registration.js';
@@ -73,11 +73,13 @@ export function render(el, { query }) {
           <button class="btn btn-small" data-act="add-manual">+ Thêm nhà tài trợ đã chốt</button></div>
         <p class="muted small" style="margin:0">Logo ở đây hiện trên trang chủ. Nhà tài trợ chính hiện cả trên poster VĐV. Gói đã đủ suất hiện “Đã có nhà tài trợ” và không nhận đăng ký mới.</p>
         ${rows.length ? `<div class="list">${rows.map((x) => `
-          <div class="item" data-fid="${esc(x.id)}" style="display:flex;gap:12px;align-items:center">
+          <div class="item" data-fid="${esc(x.id)}" style="display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center">
             <div class="photo-thumb" style="width:96px;height:56px;background:#fff;border-style:solid">${logoCache.get(x.id) ? `<img src="${logoCache.get(x.id)}" alt="" style="object-fit:contain">` : icon('image')}</div>
             <div style="flex:1;min-width:0"><div class="item-title">${esc(x.name)}</div>
               <span class="pill pill-red">${esc(label(x.packageId))}</span></div>
-            <button class="btn btn-small btn-ghost" data-act="unfeature" style="color:var(--red)">Gỡ</button>
+            <div class="row gap" style="margin-left:auto">
+              <button class="btn btn-small btn-ghost" data-act="edit-featured">${icon('edit')} Sửa</button>
+              <button class="btn btn-small btn-ghost" data-act="unfeature" style="color:var(--red)">Gỡ</button></div>
           </div>`).join('')}</div>` : '<p class="muted">Chưa có nhà tài trợ nào hiện trên trang chủ.</p>'}
       </section>`;
   }
@@ -89,6 +91,74 @@ export function render(el, { query }) {
     const current = settings.featuredSponsors || [];
     await saveSettings({ featuredSponsors: [...current.filter((x) => x.id !== id), { id, sponsorId: sponsorId || null, name, packageId, link, order: Date.now() }] });
     logoCache.delete(id);
+  }
+
+  // Sửa nhà tài trợ đang hiện trên trang chủ: tên, gói, website, logo. Hồ sơ tài trợ gốc (nếu có) đổi theo.
+  function editFeaturedModal(fid) {
+    const x = (settings.featuredSponsors || []).find((y) => y.id === fid);
+    if (!x) return;
+    const pkgs = [...settings.sponsorPackages, { id: OTHER_PACKAGE, name: 'Tài trợ hiện vật hoặc hình thức khác', amount: 0 }];
+    const rec = x.sponsorId ? byId(x.sponsorId) : null;
+    let logo = null;
+    const cur = logoCache.get(fid);
+    const { el: body, close } = openModal(`Sửa nhà tài trợ: ${x.name}`, `
+      <form class="stack">
+        <label class="field"><span class="field-label">Tên doanh nghiệp / thương hiệu *</span><input name="company" maxlength="120" required value="${esc(x.name)}"></label>
+        <label class="field"><span class="field-label">Gói</span><select name="packageId">
+          ${pkgs.map((p) => `<option value="${esc(p.id)}" ${p.id === x.packageId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+        <label class="field"><span class="field-label">Logo</span>
+          <div class="photo-pick"><div class="photo-thumb" data-logo-thumb style="width:120px;height:72px;background:#fff">${cur ? `<img src="${cur}" alt="" style="object-fit:contain">` : icon('image')}</div>
+          <label class="btn btn-small btn-ghost">${icon('image')} Đổi logo<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-logo hidden></label></div>
+          <span class="field-hint">Không chọn thì giữ logo hiện tại.</span></label>
+        <label class="field"><span class="field-label">Website / fanpage (không bắt buộc)</span><input name="link" type="url" placeholder="https://" value="${esc(x.link || '')}"></label>
+        <p class="note" data-err hidden></p>
+        <button class="btn btn-block" type="submit">Lưu thay đổi</button>
+        ${rec ? '<p class="muted small" style="margin:0">Tên và gói trong hồ sơ tài trợ cũng đổi theo.</p>' : ''}
+      </form>`);
+    const form = body.querySelector('form');
+    body.querySelector('[data-logo]').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        logo = await compressLogo(file);
+        body.querySelector('[data-logo-thumb]').innerHTML = `<img src="${safeImg(logo.data)}" alt="" style="object-fit:contain">`;
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = body.querySelector('[data-err]');
+      const name = normalizeName(form.elements.company.value || '');
+      const link = String(form.elements.link.value || '').trim();
+      const packageId = form.elements.packageId.value;
+      let err = '';
+      if (name.length < 2) err = 'Nhập tên doanh nghiệp / thương hiệu.';
+      else if (link && !/^https?:\/\//i.test(link)) err = 'Website phải bắt đầu bằng http:// hoặc https://';
+      if (err) { errEl.textContent = err; errEl.hidden = false; return; }
+      const btn = form.querySelector('[type=submit]');
+      btn.disabled = true;
+      btn.textContent = 'Đang lưu…';
+      try {
+        if (logo) {
+          await saveAsset(sponsorAssetName(fid), await shrinkDataUrl(logo.data));
+          if (x.sponsorId) await saveSponsorLogo(x.sponsorId, logo).catch((ex) => console.error(ex));
+          logoCache.delete(fid);
+        }
+        const list2 = (settings.featuredSponsors || []).map((y) => (y.id === fid ? { ...y, name, packageId, link } : y));
+        await saveSettings({ featuredSponsors: list2 });
+        if (rec) {
+          const pkg = pkgs.find((p) => p.id === packageId);
+          await updateSponsor(rec.id, { company: name, packageId, packageName: pkg?.name || '', ...(logo ? { hasLogo: true } : {}) });
+        }
+        close();
+        toast(`Đã cập nhật ${name}.`);
+      } catch (ex) {
+        console.error(ex);
+        errEl.textContent = `Chưa lưu được: ${ex.message}`;
+        errEl.hidden = false;
+        btn.disabled = false;
+        btn.textContent = 'Lưu thay đổi';
+      }
+    });
   }
 
   function manualModal() {
@@ -213,6 +283,7 @@ export function render(el, { query }) {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     if (act === 'add-manual') { manualModal(); return; }
+    if (act === 'edit-featured') { editFeaturedModal(e.target.closest('[data-fid]').dataset.fid); return; }
     if (act === 'unfeature') {
       const fid = e.target.closest('[data-fid]').dataset.fid;
       const x = (settings.featuredSponsors || []).find((y) => y.id === fid);
