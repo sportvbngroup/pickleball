@@ -2,6 +2,7 @@ import { firebaseConfig, ADMIN_EMAILS } from './firebase-config.js';
 import { usernameToEmail, isAccountEmail, emailToUsername, authErrorText } from './core/accounts.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/11.0.2';
+const STAFF_DEVICE_KEY = 'vbn-staff-device';
 
 export const ROLE_LABEL = {
   admin: 'Quản trị viên',
@@ -65,9 +66,12 @@ export async function initFirebase() {
       import(`${SDK}/firebase-firestore.js`),
     ]);
     const app = appMod.initializeApp(firebaseConfig);
-    const db = fsMod.initializeFirestore(app, {
-      localCache: fsMod.persistentLocalCache({ tabManager: fsMod.persistentMultipleTabManager() }),
-    });
+    // Bộ nhớ đệm IndexedDB chỉ bật cho máy của BTC/nhân sự (cần khi mạng ở sân yếu); khách xem trang dùng bộ nhớ thường
+    // để mở trang nhanh hơn.
+    const staffDevice = (() => { try { return localStorage.getItem(STAFF_DEVICE_KEY) === '1'; } catch { return false; } })();
+    const db = fsMod.initializeFirestore(app, staffDevice
+      ? { localCache: fsMod.persistentLocalCache({ tabManager: fsMod.persistentMultipleTabManager() }) }
+      : {});
     const auth = authMod.getAuth(app);
     auth.languageCode = 'vi';
     fb = { app, db, auth, appMod, authMod, fsMod };
@@ -83,6 +87,10 @@ export async function initFirebase() {
         }
         : null;
       session.role = user ? await resolveRole(user) : 'guest';
+      try {
+        if (['admin', 'checkin'].includes(session.role)) localStorage.setItem(STAFF_DEVICE_KEY, '1');
+        else if (!user) localStorage.removeItem(STAFF_DEVICE_KEY);
+      } catch { /* bỏ qua */ }
       session.ready = true;
       emit();
     });

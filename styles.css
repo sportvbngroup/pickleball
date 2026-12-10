@@ -384,6 +384,7 @@ div.cat-card .go { color: var(--muted, #5b6474); }
 /* Hero nền ảnh BTC (10/12/2026): bản điện thoại và bản máy tính */
 .hero {
   background: #fff url("assets/hero-bg-mobile.jpg?v=1") right bottom / cover no-repeat;
+  background-image: image-set(url("assets/hero-bg-mobile.webp?v=1") type("image/webp"), url("assets/hero-bg-mobile.jpg?v=1") type("image/jpeg"));
   color: var(--navy);
   min-height: 132vw; padding: 22px 16px 0;
 }
@@ -403,6 +404,7 @@ div.cat-card .go { color: var(--muted, #5b6474); }
 @media (min-width: 720px) {
   .hero {
     background-image: url("assets/hero-bg-desktop.jpg?v=1"); background-position: right bottom;
+    background-image: image-set(url("assets/hero-bg-desktop.webp?v=1") type("image/webp"), url("assets/hero-bg-desktop.jpg?v=1") type("image/jpeg"));
     min-height: max(440px, calc(100vw / 3.2)); padding: 40px 24px 0;
   }
   .hero-inner { max-width: 1180px; }

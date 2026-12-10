@@ -107,3 +107,15 @@ test('giới thiệu giải: lời mở và các mục có tiêu đề viết ho
   const b = m.aboutBlocks('Mở đầu\n\nTIÊU ĐỀ\nNội dung\n\nthêm ý');
   assert.equal(b.items[0].body, 'Nội dung thêm ý');
 });
+
+test('đọc REST Firestore: đổi kiểu giá trị', async () => {
+  const { decodeFields } = await import('../js/core/firestore-rest.js');
+  const out = decodeFields({
+    settings: { mapValue: { fields: {
+      name: { stringValue: 'VBN OPEN' }, feePerPlayer: { integerValue: '600000' }, registrationOpen: { booleanValue: true },
+      featuredSponsors: { arrayValue: { values: [{ mapValue: { fields: { id: { stringValue: 's1' } } } }] } },
+      categoryConfig: { mapValue: {} }, x: { nullValue: null }, r: { doubleValue: 1.5 },
+    } } },
+  });
+  assert.deepEqual(out.settings, { name: 'VBN OPEN', feePerPlayer: 600000, registrationOpen: true, featuredSponsors: [{ id: 's1' }], categoryConfig: {}, x: null, r: 1.5 });
+});

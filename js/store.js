@@ -1,5 +1,6 @@
 // Lớp dữ liệu: mọi đọc/ghi đi qua đây. Có hai bản: Firestore (thật) và trình duyệt (demo).
-import { EVENT_ID } from './firebase-config.js';
+import { EVENT_ID, firebaseConfig } from './firebase-config.js';
+import { restGet } from './core/firestore-rest.js';
 import { session, firestore, whenReady, getIdToken } from './firebase.js';
 import { withDefaults, category as catInfo, registrationIsOpen, categoryFull, CATEGORY_IDS } from './core/settings.js';
 import { assignCodes, cleanPlayers, dedupeRawKeys, sha256, describeRawKey, normalizeName, randomId } from './core/registration.js';
@@ -15,8 +16,22 @@ export class StoreError extends Error {
   }
 }
 
-let currentSettings = withDefaults();
+// Cài đặt lần trước lưu trên máy để trang chủ hiện đúng ngay khi mở lại, trước khi máy chủ trả về.
+const SETTINGS_CACHE = 'vbn-settings-cache-' + EVENT_ID;
+function readCachedRaw() {
+  if (session.demo) return null;
+  try { return JSON.parse(localStorage.getItem(SETTINGS_CACHE) || 'null'); } catch { return null; }
+}
+function writeCachedRaw(raw) {
+  try { localStorage.setItem(SETTINGS_CACHE, JSON.stringify(raw || {})); } catch { /* bộ nhớ đầy hoặc chế độ riêng tư */ }
+}
+let currentSettings = withDefaults(readCachedRaw() || undefined);
 export const getCachedSettings = () => currentSettings;
+
+// Đọc nhanh tài liệu công khai qua REST ngay khi trang mở (không chờ bộ Firebase).
+const pub = (path) => restGet(firebaseConfig, `events/${EVENT_ID}${path}`);
+let settingsLiveSeen = false;
+const settingsFast = session.demo || !firebaseConfig ? null : pub('').then((d) => d?.settings || {}).catch(() => null);
 
 const profileUrl = (id) => siteUrl(`#/ho-so/${id}`);
 
@@ -96,9 +111,17 @@ function lazyWatch(start) {
 export function watchSettings(cb) {
   const emit = (raw) => { currentSettings = withDefaults(raw); cb(currentSettings); };
   if (session.demo) return demoWatch((db) => emit(db.settings));
+  let live = false;
+  if (!settingsLiveSeen) settingsFast?.then((raw) => { if (raw && !live && !settingsLiveSeen) { writeCachedRaw(raw); emit(raw); } });
   return lazyWatch(async () => {
     const fs = await fsReady();
-    return fs.onSnapshot(evRef(fs), (snap) => emit(snap.exists() ? snap.data().settings : {}), (err) => { console.error(err); emit({}); });
+    return fs.onSnapshot(evRef(fs), (snap) => {
+      live = true;
+      settingsLiveSeen = true;
+      const raw = snap.exists() ? snap.data().settings : {};
+      if (!snap.metadata?.fromCache) writeCachedRaw(raw);
+      emit(raw);
+    }, (err) => { console.error(err); if (!live) emit(readCachedRaw() || {}); });
   });
 }
 
@@ -123,6 +146,14 @@ export async function getAsset(name) {
 async function loadAsset(name) {
   if (session.demo) return demoGetBlob('asset', name);
   if (assetCache.has(name)) return assetCache.get(name);
+  if (firebaseConfig) {
+    try {
+      const d = await pub(`/assets/${encodeURIComponent(name)}`);
+      const data = d?.data || '';
+      assetCache.set(name, data);
+      return data;
+    } catch { /* thử lại bằng bộ Firebase */ }
+  }
   const fs = await fsReady();
   try {
     const snap = await fs.getDoc(ref(fs, 'assets', name));
@@ -230,6 +261,12 @@ export async function getCategoryCounts() {
   if (session.demo) {
     const db = demoLoad();
     return Object.fromEntries(CATEGORY_IDS.map((id) => [id, (db.counters[id]?.next || 1) - 1]));
+  }
+  if (firebaseConfig) {
+    try {
+      const docs = await Promise.all(CATEGORY_IDS.map((id) => pub(`/counters/${id}`)));
+      return Object.fromEntries(CATEGORY_IDS.map((id, i) => [id, docs[i] ? (docs[i].next || 1) - 1 : 0]));
+    } catch { /* thử lại bằng bộ Firebase */ }
   }
   const fs = await fsReady();
   const snaps = await Promise.all(CATEGORY_IDS.map((id) => fs.getDoc(ref(fs, 'counters', id)).catch(() => null)));
