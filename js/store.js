@@ -140,8 +140,11 @@ export async function saveSettings(patch) {
 
 const assetCache = new Map();
 const assetDefault = (name, data) => data || (name === 'logo' ? DEFAULT_LOGO : '');
+const assetPending = new Map();
 export async function getAsset(name) {
-  return assetDefault(name, await loadAsset(name));
+  // Gộp các lần hỏi cùng lúc cùng một ảnh thành một lần tải.
+  if (!assetPending.has(name)) assetPending.set(name, loadAsset(name).finally(() => assetPending.delete(name)));
+  return assetDefault(name, await assetPending.get(name));
 }
 async function loadAsset(name) {
   if (session.demo) return demoGetBlob('asset', name);
@@ -257,7 +260,16 @@ export async function submitRegistration({ id, categoryId, players: rawPlayers }
 }
 
 // Số VĐV đã được cấp mã theo hạng mục (đọc bộ đếm công khai), dùng để báo hạng mục đã đủ.
-export async function getCategoryCounts() {
+let countsRecent = null;
+export function getCategoryCounts() {
+  // Trang chủ có thể vẽ 2 lần lúc mở; dùng chung kết quả trong vài giây.
+  if (countsRecent && Date.now() - countsRecent.at < 5000) return countsRecent.p;
+  const p = loadCategoryCounts();
+  countsRecent = { at: Date.now(), p };
+  p.catch(() => { countsRecent = null; });
+  return p;
+}
+async function loadCategoryCounts() {
   if (session.demo) {
     const db = demoLoad();
     return Object.fromEntries(CATEGORY_IDS.map((id) => [id, (db.counters[id]?.next || 1) - 1]));
