@@ -37,6 +37,12 @@ const ROUTES = {
   '/hop-thu': { view: V.outbox, tab: '/quan-tri', staff: true },
 };
 
+// Link dạng ?go=/ho-so/abc (dùng khi mở bằng Chrome từ app Zalo/Facebook) chuyển thành #/ho-so/abc.
+{
+  const go = new URLSearchParams(location.search).get('go');
+  if (go && /^\/[\w\-/]*$/.test(go)) history.replaceState(null, '', `${location.pathname}#${go}`);
+}
+
 const viewEl = document.getElementById('view');
 let cleanup = null;
 let settings = null;

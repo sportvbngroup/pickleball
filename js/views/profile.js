@@ -1,4 +1,5 @@
-import { esc, icon, toast, downloadBlob, safeImg, fmtMoney } from '../dom.js';
+import { esc, icon, toast, downloadBlob, safeImg, fmtMoney, openModal } from '../dom.js';
+import { inAppBrowser, isAndroid, isIOS, chromeIntentUrl } from '../core/device.js';
 import { watchSettings, watchRegistration, getPhoto, savePhoto, getAsset, getMainSponsorLogo } from '../store.js';
 import { categoryName, REG_STATUS, MAIL_STATUS, paymentReady, transferContent } from '../core/settings.js';
 import { paymentInfo } from '../core/payment.js';
@@ -18,6 +19,7 @@ export function render(el, { params, query }) {
   const photoData = [];
   const qrs = {};
   let posterKey = '';
+  let posterUrl = '';
   let busyIdx = -1;
 
   async function loadExtras() {
@@ -38,6 +40,28 @@ export function render(el, { params, query }) {
     const [logo, background, sponsorLogo] = await Promise.all([getAsset('logo'), getAsset('posterBg'), getMainSponsorLogo()]);
     await renderPoster(canvas, { settings, reg, photos: photoData, logo, background, sponsorLogo, getAsset });
     posterKey = key;
+    // Hiện poster dạng ảnh để nhấn giữ là lưu được (Android, iPhone, trình duyệt trong Zalo/Facebook).
+    try {
+      posterUrl = canvas.toDataURL('image/jpeg', 0.92);
+      if (!canvas.isConnected) return;
+      canvas.nextElementSibling?.classList.contains('poster-img') && canvas.nextElementSibling.remove();
+      canvas.insertAdjacentHTML('afterend', `<img class="poster-preview poster-img" src="${posterUrl}" alt="Poster VĐV – nhấn giữ để lưu ảnh">`);
+      canvas.hidden = true;
+    } catch (err) { console.error(err); }
+  }
+
+  function showSaveHelp() {
+    const android = isAndroid();
+    const { el: body } = openModal('Lưu poster về máy', `
+      <div class="stack">
+        <p><b>Nhấn giữ vào ảnh</b> bên dưới rồi chọn <b>${android ? 'Tải hình ảnh xuống / Lưu ảnh' : 'Lưu vào Ảnh'}</b>.</p>
+        ${posterUrl ? `<img class="poster-preview poster-img" src="${posterUrl}" alt="Poster VĐV – nhấn giữ để lưu ảnh">` : ''}
+        ${android
+          ? `<p class="muted small">Không thấy mục lưu ảnh? Mở trang bằng Chrome rồi bấm Tải poster.</p>
+             <a class="btn" href="${esc(chromeIntentUrl(`/ho-so/${id}`))}">Mở bằng Chrome</a>`
+          : `<p class="muted small">Không thấy mục lưu ảnh? Bấm nút <b>•••</b> hoặc biểu tượng chia sẻ ở góc màn hình, chọn <b>Mở bằng Safari</b> rồi bấm Tải poster.</p>`}
+      </div>`);
+    return body;
   }
 
   function passHtml(p, i) {
@@ -136,7 +160,7 @@ export function render(el, { params, query }) {
               <button class="btn" data-act="download">${icon('download')} Tải poster</button>
               ${navigator.share ? `<button class="btn btn-ghost" data-act="share">${icon('share')} Chia sẻ (Zalo, Facebook)</button>` : ''}
             </div>
-            <p class="muted small">Trên iPhone: bấm “Chia sẻ” rồi chọn “Lưu hình ảnh”, hoặc gửi thẳng lên Zalo/Facebook.</p>`
+            <p class="muted small">Không tải được? <b>Nhấn giữ vào ảnh poster</b> rồi chọn Tải ảnh xuống / Lưu ảnh. Trên iPhone có thể bấm “Chia sẻ” rồi chọn “Lưu hình ảnh”.</p>`
             : `<p class="muted">Poster sẽ hiện ở đây khi ${reg.players.length > 1 ? 'cả hai VĐV' : 'VĐV'} có ảnh. Nếu ảnh lỗi, BTC vẫn giữ hồ sơ và sẽ hỗ trợ bạn.</p>`}
         </section>
 
@@ -161,15 +185,23 @@ export function render(el, { params, query }) {
     if (!act) return;
     const canvas = el.querySelector('canvas.poster-preview');
     if (!canvas || !posterKey) { toast('Poster đang được tạo, đợi một chút.'); return; }
-    const blob = await posterBlob(canvas);
+    // Trình duyệt trong app (Zalo, Facebook…) không tải file được: hướng dẫn nhấn giữ ảnh hoặc mở bằng Chrome/Safari.
+    if (act === 'download' && inAppBrowser()) { showSaveHelp(); return; }
+    let blob = null;
+    try { blob = await posterBlob(canvas); } catch (err) { console.error(err); }
+    if (!blob) { showSaveHelp(); return; }
     const name = posterFilename(settings, reg);
-    if (act === 'download') downloadBlob(blob, name);
+    if (act === 'download') {
+      downloadBlob(blob, name);
+      if (isAndroid() || isIOS()) toast('Đã tải poster. Không thấy ảnh thì nhấn giữ vào poster để lưu.');
+    }
     if (act === 'share') {
       const file = new File([blob], name, { type: 'image/jpeg' });
       try {
         if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: settings.name });
+        else if (inAppBrowser()) showSaveHelp();
         else downloadBlob(blob, name);
-      } catch { /* người dùng huỷ chia sẻ */ }
+      } catch (err) { if (err?.name !== 'AbortError') showSaveHelp(); }
     }
   });
 
