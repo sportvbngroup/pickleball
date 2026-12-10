@@ -380,3 +380,34 @@ div.cat-card .go { color: var(--muted, #5b6474); }
 .pay-totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .pay-totals > div { display: flex; flex-direction: column; gap: 2px; background: var(--bg-soft, #f6f7f9); border-radius: 10px; padding: 8px 10px; }
 .pay-totals b { font-size: 1.05rem; }
+
+/* Hero nền ảnh BTC (10/12/2026): bản điện thoại và bản máy tính */
+.hero {
+  background: #fff url("assets/hero-bg-mobile.jpg?v=1") right bottom / cover no-repeat;
+  color: var(--navy);
+  min-height: 132vw; padding: 22px 16px 0;
+}
+.hero::before, .hero::after { content: none; }
+.hero-title { margin: 0 0 10px; }
+.hero-title img { background: none; box-shadow: none; padding: 0; border-radius: 0; width: min(78vw, 440px); }
+.hero h1:not(.hero-title) { color: var(--red); }
+.hero-meta { color: var(--navy); margin-bottom: 12px; font-size: .95rem; }
+.hero-venue { color: var(--navy); }
+.hero .btn { background: var(--red); color: #fff; }
+.hero .btn:hover { background: var(--red-dark); }
+.hero .btn-outline { background: rgba(255,255,255,.85); color: var(--red); box-shadow: inset 0 0 0 2px var(--red); }
+.hero .btn-outline:hover { background: #fff; }
+.hero .fee-line { color: var(--navy); }
+.hero-cta { grid-template-columns: 1fr 1fr; max-width: 420px; gap: 8px; }
+.hero-cta .btn { padding-left: 10px; padding-right: 10px; font-size: .92rem; }
+@media (min-width: 720px) {
+  .hero {
+    background-image: url("assets/hero-bg-desktop.jpg?v=1"); background-position: right bottom;
+    min-height: max(440px, calc(100vw / 3.2)); padding: 40px 24px 0;
+  }
+  .hero-inner { max-width: 1180px; }
+  .hero-title img { width: min(40vw, 460px); }
+  .hero-meta { font-size: 1rem; }
+  .hero-cta { max-width: 520px; }
+  .hero-cta .btn { font-size: 1rem; }
+}
