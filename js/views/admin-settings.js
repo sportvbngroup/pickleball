@@ -57,7 +57,8 @@ export function render(el) {
             ${text('dateText', 'Thời gian', 'Ví dụ: Thứ Bảy, 09/01/2027, 7:00. Để trống thì dùng Thứ Bảy, 09/01/2027.')}
             ${text('venue', 'Địa điểm', 'Để trống thì dùng sân Pickleball Thanh Đa – 1017 Bình Quới.')}
             ${text('venueMap', 'Link Google Maps của sân', 'Mở sân trên Google Maps → Chia sẻ → Sao chép liên kết, rồi dán vào đây.', 'url')}
-            ${text('intro', 'Giới thiệu ngắn trên landing', '', 'textarea')}
+            ${text('intro', 'Giới thiệu ngắn (dùng khi để trống phần Giới thiệu giải)', '', 'textarea')}
+            ${text('aboutText', 'Giới thiệu giải (hiện trên trang chủ)', 'Đoạn đầu là lời mở. Mỗi mục sau: dòng 1 viết HOA làm tiêu đề, xuống dòng viết nội dung; các mục cách nhau 1 dòng trống. Để trống thì chỉ hiện câu giới thiệu ngắn.', 'textarea')}
             ${text('hotline', 'Hotline BTC', '', 'tel')}
             ${text('contactEmail', 'Email liên hệ của giải', 'Hiện ở landing, chân email và làm địa chỉ trả lời thư.', 'email')}
             <div class="grid-2">
@@ -193,7 +194,7 @@ export function render(el) {
     if (!f) return {};
     const out = {};
     ['name', 'organizer', 'tagline', 'dateText', 'venue', 'venueMap', 'feeNote', 'bankCode', 'bankName', 'bankAccount', 'bankHolder', 'transferPrefix', 'intro', 'hotline', 'contactEmail', 'checkinNote', 'mailEndpoint', 'notifyEmail', 'posterTagline', 'sponsorIntro',
-      'facebookUrl', 'zaloUrl', 'rulesText', 'registrationDeadline', 'siteUrl', 'mailNote']
+      'facebookUrl', 'zaloUrl', 'rulesText', 'aboutText', 'registrationDeadline', 'siteUrl', 'mailNote']
       .forEach((k) => { out[k] = f.elements[k].value.trim(); });
     out.autoConfirmPaid = Boolean(f.elements.autoConfirmPaid?.checked);
     out.categoryConfig = Object.fromEntries([...f.querySelectorAll('[data-cat]')].map((row) => [row.dataset.cat, {

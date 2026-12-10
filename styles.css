@@ -411,3 +411,13 @@ div.cat-card .go { color: var(--muted, #5b6474); }
   .hero-cta { max-width: 520px; }
   .hero-cta .btn { font-size: 1rem; }
 }
+
+/* Giới thiệu giải (10/12/2026) */
+.about-lead { font-size: 1.12rem; line-height: 1.65; color: var(--navy, #13294b); font-weight: 500; max-width: 62ch; margin: 0 0 18px; }
+.about-grid { display: grid; gap: 14px; }
+@media (min-width: 720px) { .about-grid { grid-template-columns: repeat(3, 1fr); } }
+.about-card { background: var(--surface, #fff); border: 1px solid var(--line, #e3e6ec); border-top: 4px solid var(--red, #c8102e); border-radius: var(--radius, 12px); padding: 18px 18px 16px; }
+.about-no { display: block; font-weight: 800; font-size: 1.6rem; line-height: 1; color: var(--red, #c8102e); margin-bottom: 8px; }
+.about-card h3 { font-size: 1rem; letter-spacing: .02em; margin: 0 0 8px; color: var(--navy, #13294b); }
+.about-card p { margin: 0; line-height: 1.6; color: var(--ink); font-size: .95rem; }
+textarea[name=aboutText] { min-height: 340px; }

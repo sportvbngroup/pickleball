@@ -128,6 +128,8 @@ export const DEFAULT_SETTINGS = {
   zaloUrl: '',
   siteUrl: '', // địa chỉ trang dùng trong email (để trống = địa chỉ mặc định trong Apps Script)
   mailNote: '', // lời nhắn thêm trong email xác nhận đăng ký
+  // Giới thiệu giải trên trang chủ (thêm 10/12/2026). Đoạn đầu là lời mở; mỗi khối sau có dòng tiêu đề rồi nội dung.
+  aboutText: `VBN OPEN PICKLEBALL là sân chơi để những người đang dẫn dắt doanh nghiệp tạm gác áo vest, khoác áo thể thao và gặp nhau bằng sự chân thành nhất.\n\nTINH THẦN THỂ THAO\nTrên sân, không có chức danh, chỉ có tinh thần. Mỗi trận đấu là một lần rèn bản lĩnh: giữ nhịp khi bị dẫn điểm, phối hợp khi đồng đội cần, và tôn trọng đối thủ đến tận quả bóng cuối cùng. Đó cũng chính là những điều làm nên một người lãnh đạo giỏi.\n\nGIAO LƯU – KẾT NỐI\nGiải đấu ưu tiên dành cho CEO, nhà sáng lập và chủ doanh nghiệp. Một ngày trên sân, bạn có thể quen thêm những người đồng hành, những đối tác tiềm năng, những người bạn cùng tần số. Đêm gala khép lại giải đấu là nơi câu chuyện tiếp tục, không còn vợt và bóng nhưng vẫn đầy năng lượng.\n\nCỘNG HƯỞNG GIÁ TRỊ\nKhi những người cùng chí hướng đứng chung một sân, giá trị không cộng lại mà nhân lên. Một cái bắt tay hôm nay có thể là một dự án ngày mai. Một trận đấu hôm nay có thể là khởi đầu cho một hành trình hợp tác dài lâu.`,
   autoConfirmPaid: true, // đóng đủ lệ phí (SePay) thì tự chuyển hồ sơ sang Đã xác nhận
 };
 
@@ -149,6 +151,21 @@ export const registrationIsOpen = (settings, now = Date.now()) => Boolean(settin
 export function deadlineText(settings) {
   const m = String(settings?.registrationDeadline || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
   return m ? `${m[4]}:${m[5]} ngày ${m[3]}/${m[2]}/${m[1]}` : '';
+}
+
+/** Tách phần giới thiệu: khối đầu không có tiêu đề là lời mở, các khối sau "TIÊU ĐỀ\nnội dung" thành thẻ. */
+export function aboutBlocks(text) {
+  const blocks = String(text || '').replace(/\r/g, '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+  const out = { lead: [], items: [] };
+  blocks.forEach((b) => {
+    const lines = b.split('\n').map((l) => l.trim()).filter(Boolean);
+    const head = lines[0];
+    const isHead = lines.length > 1 && head.length <= 60 && head === head.toLocaleUpperCase('vi') && /\p{L}/u.test(head);
+    if (isHead) out.items.push({ title: head, body: lines.slice(1).join(' ') });
+    else if (!out.items.length) out.lead.push(lines.join(' '));
+    else out.items[out.items.length - 1].body += ' ' + lines.join(' ');
+  });
+  return out;
 }
 
 export function withDefaults(saved = {}) {

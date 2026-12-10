@@ -97,3 +97,13 @@ test('cấu hình bàn giao: hạn đăng ký, hạng mục, giới hạn số �
   assert.equal(m.withDefaults({ siteUrl: 'javascript:alert(1)' }).siteUrl, '');
   assert.equal(m.registrationIsOpen(m.withDefaults({})), true);
 });
+
+test('giới thiệu giải: lời mở và các mục có tiêu đề viết hoa', async () => {
+  const m = await import('../js/core/settings.js');
+  const a = m.aboutBlocks(m.withDefaults({}).aboutText);
+  assert.equal(a.lead.length, 1);
+  assert.deepEqual(a.items.map((i) => i.title), ['TINH THẦN THỂ THAO', 'GIAO LƯU – KẾT NỐI', 'CỘNG HƯỞNG GIÁ TRỊ']);
+  assert.equal(m.withDefaults({ aboutText: '' }).aboutText, '');
+  const b = m.aboutBlocks('Mở đầu\n\nTIÊU ĐỀ\nNội dung\n\nthêm ý');
+  assert.equal(b.items[0].body, 'Nội dung thêm ý');
+});

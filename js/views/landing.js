@@ -1,6 +1,6 @@
 import { esc, icon, fmtMoney, safeImg } from '../dom.js';
 import { watchSettings, getAsset, getCachedSettings, getCategoryCounts } from '../store.js';
-import { categories, featuredSorted, packageFull, packageLabel, safeMapUrl, venueEmbedUrl, registrationIsOpen, deadlineText, categoryFull } from '../core/settings.js';
+import { categories, featuredSorted, packageFull, packageLabel, safeMapUrl, venueEmbedUrl, registrationIsOpen, deadlineText, categoryFull, aboutBlocks } from '../core/settings.js';
 import { sponsorAssetName } from '../store.js';
 import { myRegs } from './my-profiles.js';
 
@@ -90,8 +90,9 @@ export function render(el) {
           <span>Bạn đã đăng ký ${mine.length} hồ sơ trên máy này.</span>
           <a class="btn btn-small btn-navy" href="${mine.length === 1 ? `#/ho-so/${esc(mine[0].id)}` : '#/ho-so'}">Mở hồ sơ</a></div>` : ''}
 
+        ${aboutHtml(s)}
+
         <section class="section">
-          <p class="muted">${esc(s.intro)}</p>
           <h2 class="section-title">Hạng mục thi đấu</h2>
           ${open && deadline ? `<p class="fee-line">Hạn đăng ký: <b>${esc(deadline)}</b></p>` : ''}
           ${Number(s.feePerPlayer) > 0 ? `<p class="fee-line">Lệ phí <b>${esc(fmtMoney(s.feePerPlayer))}/VĐV</b>${s.feeNote ? ` · ${esc(s.feeNote)}` : ''}</p>` : ''}
@@ -163,4 +164,20 @@ export function render(el) {
   getCategoryCounts().then((c) => { counts = c; draw(); }).catch(() => {});
   getAsset('heroTitle').then((d) => { titleImg = safeImg(d); if (titleImg) draw(); }).catch(() => {});
   return watchSettings((s) => { settings = s; loadSponsorLogos(); draw(); });
+}
+
+/** Mục giới thiệu giải: lời mở + các thẻ giá trị (BTC sửa ở Cài đặt → Giới thiệu giải). Trống thì dùng câu giới thiệu ngắn. */
+function aboutHtml(s) {
+  const a = aboutBlocks(s.aboutText);
+  if (!a.lead.length && !a.items.length) {
+    return s.intro ? `<section class="section"><p class="muted">${esc(s.intro)}</p></section>` : '';
+  }
+  return `<section class="section about">
+    <h2 class="section-title">Về giải đấu</h2>
+    ${a.lead.map((t) => `<p class="about-lead">${esc(t)}</p>`).join('')}
+    ${a.items.length ? `<div class="about-grid">${a.items.map((it, i) => `<div class="about-card">
+      <span class="about-no">${String(i + 1).padStart(2, '0')}</span>
+      <h3>${esc(it.title)}</h3>
+      <p>${esc(it.body)}</p></div>`).join('')}</div>` : ''}
+  </section>`;
 }
