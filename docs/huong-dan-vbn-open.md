@@ -51,6 +51,7 @@ Ghi chú:
 - Gmail cá nhân gửi tối đa khoảng **100 thư/ngày**. Nếu một ngày có hơn ~90 hồ sơ, dùng tài khoản Google Workspace (1.500 thư/ngày) để chạy script.
 - Muốn thư gửi từ email riêng của giải: tạo Gmail cho giải, thêm Gmail đó vào Firebase Console → Project settings → Users and permissions với quyền **Owner** (hoặc IAM role *Cloud Datastore User* + *Service Usage Consumer*), rồi làm lại bước 1–6 bằng tài khoản đó.
 - Sửa code Apps Script xong phải **Deploy → Manage deployments → Edit → Version: New version** thì mới có hiệu lực.
+- **Thư vào Spam:** thư gửi từ Gmail mới (sport.vbngroup) tới tên miền mới dễ bị Gmail người nhận lọc vào Spam; khi ở Spam, Gmail **tắt các link** trong thư. Từ 10/12/2026 thư có thêm bản chữ thường và địa chỉ trả lời (giảm khả năng vào Spam). Cách triệt để: gửi bằng email theo tên miền (ví dụ `no-reply@vbngroup.net`) qua dịch vụ gửi thư có xác thực SPF/DKIM/DMARC trên DNS iNET. Hàm `testSendToAdmin` trong Apps Script gửi một thư thử về sport.vbngroup.
 
 ## 4. Thiết lập ban đầu trên website
 

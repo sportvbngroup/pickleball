@@ -117,9 +117,33 @@ function settings_() {
 }
 
 function send_(settings, to, subject, html) {
-  const opts = { to: to, subject: subject, htmlBody: html, name: settings.name };
-  if (settings.contactEmail) opts.replyTo = settings.contactEmail;
+  // Gửi kèm bản chữ thường bên cạnh HTML: thư "đủ hai phần" ít bị lọc vào Spam hơn.
+  const opts = { to: to, subject: subject, htmlBody: html, body: htmlToText_(html), name: settings.name };
+  opts.replyTo = settings.contactEmail || CONFIG.ADMIN_EMAIL;
   MailApp.sendEmail(opts);
+}
+
+/** Bản chữ thường của thư HTML (giữ link dạng "chữ: địa chỉ"). */
+function htmlToText_(html) {
+  return String(html || '')
+    .replace(/<(style|script|head)[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, function (m, href, label) {
+      const t = label.replace(/<[^>]+>/g, '').trim();
+      return t && t !== href ? t + ': ' + href : href;
+    })
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|tr|h[1-6]|li|table)>/gi, '\n')
+    .replace(/<\/t[dh]>/gi, '\t')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** Chạy tay trong trình soạn thảo để thử gửi một thư mẫu về hộp thư quản trị. */
+function testSendToAdmin() {
+  const s = settings_();
+  send_(s, CONFIG.ADMIN_EMAIL, '[' + s.name + '] Thư thử hệ thống', '<p>Thư thử từ Apps Script VBN OPEN.</p><p><a href="' + s.siteUrl + '">Mở trang giải</a></p>');
+  console.log('Đã gửi thư thử. Hạn mức còn lại hôm nay: ' + MailApp.getRemainingDailyQuota());
 }
 
 function sendRegistration_(id, force) {
