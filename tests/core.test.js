@@ -119,3 +119,14 @@ test('đọc REST Firestore: đổi kiểu giá trị', async () => {
   });
   assert.deepEqual(out.settings, { name: 'VBN OPEN', feePerPlayer: 600000, registrationOpen: true, featuredSponsors: [{ id: 's1' }], categoryConfig: {}, x: null, r: 1.5 });
 });
+
+test('index.html: mã phiên bản JS khớp nội dung (chạy python3 tools/stamp.py sau khi sửa code)', async () => {
+  const fs = await import('node:fs');
+  const crypto = await import('node:crypto');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const map = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/s)[1]).imports;
+  for (const [key, val] of Object.entries(map)) {
+    const hash = crypto.createHash('sha1').update(fs.readFileSync(new URL('..' + key, import.meta.url))).digest('hex').slice(0, 10);
+    assert.equal(val, `${key}?v=${hash}`, key);
+  }
+});

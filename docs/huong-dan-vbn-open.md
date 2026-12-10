@@ -4,7 +4,7 @@ Website tĩnh (GitHub Pages) + Firebase (Firestore, Authentication) + Google App
 Không cần máy chủ riêng, không cần nâng gói Firebase.
 
 
-> **Từ 10/12/2026:** trang chạy ở **https://pickleball.vbngroup.net**, từ kho GitHub `sportvbngroup/pickleball` (Pages, nhánh `main`, đã bật HTTPS). Code phát triển trên nhánh `site` của kho `thanhtam1028/pickleball`; muốn đưa bản mới lên thì vào `sportvbngroup/pickleball` → **Actions → Cap nhat code tu kho phat trien → Run workflow** (giữ nguyên CNAME). Địa chỉ cũ `pickleball.tcaoadm.com` chỉ còn trang tự chuyển sang địa chỉ mới, giữ nguyên đường dẫn sau dấu #.
+> **Từ 10/12/2026:** trang chạy ở **https://pickleball.vbngroup.net**, từ kho GitHub `sportvbngroup/pickleball` (Pages, nhánh `main`, đã bật HTTPS). Code phát triển trên nhánh `site` của kho `thanhtam1028/pickleball`; muốn đưa bản mới lên thì vào `sportvbngroup/pickleball` → **Actions → Cap nhat code tu kho phat trien → Run workflow** (giữ nguyên CNAME). **Trước khi commit, chạy `python3 tools/stamp.py`** để gắn mã phiên bản mới cho các file JS (import map trong `index.html`); `npm test` sẽ báo lỗi nếu quên. Địa chỉ cũ `pickleball.tcaoadm.com` chỉ còn trang tự chuyển sang địa chỉ mới, giữ nguyên đường dẫn sau dấu #.
 
 ## 0. Tài khoản quản lý (từ 09/12/2026)
 
