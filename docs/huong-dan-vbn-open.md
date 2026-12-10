@@ -17,8 +17,8 @@ Không cần máy chủ riêng, không cần nâng gói Firebase.
 
 ## 1. Thay code trên repo GitHub
 
-1. Trong repo đang chạy `pickleball.tcaoadm.com`, xoá toàn bộ file cũ **trừ** thư mục `.git` và file `CNAME`.
-2. Chép toàn bộ nội dung thư mục `vbn-open` vào gốc repo (đã có sẵn `CNAME` = `pickleball.tcaoadm.com`).
+1. Trong repo đang chạy `pickleball.vbngroup.net` (GitHub `sportvbngroup/pickleball`), xoá toàn bộ file cũ **trừ** thư mục `.git` và file `CNAME`.
+2. Chép toàn bộ nội dung thư mục `vbn-open` vào gốc repo (đã có sẵn `CNAME` = `pickleball.vbngroup.net`).
 3. Commit và push. GitHub Pages tự cập nhật sau 1–2 phút.
 
 Dữ liệu giải cũ (Đại chiến CEO 110 – 111) vẫn nằm trong Firestore ở `events/dai-chien-ceo`, không bị xoá.
@@ -28,7 +28,7 @@ Dữ liệu giải cũ (Đại chiến CEO 110 – 111) vẫn nằm trong Firest
 Firebase Console → dự án `dai-chien-ceo-pickleball` → Firestore Database → Rules → dán toàn bộ `firestore.rules` → **Publish**. (Đã publish ngày 05/12/2026.)
 
 Kiểm tra ở Authentication → Sign-in method: bật **Google** và **Email/Password** (đã bật từ website cũ).
-Authentication → Settings → Authorized domains có `pickleball.tcaoadm.com`.
+Authentication → Settings → Authorized domains có `pickleball.vbngroup.net` (và `pickleball.tcaoadm.com` cũ, nay chỉ còn trang chuyển hướng).
 
 ## 3. Gửi email tự động (Apps Script + Gmail)
 
@@ -108,7 +108,7 @@ Việc vẫn cần người biết code: đổi bố cục trang, thêm hạng m
 
 ## 5. Chế độ demo
 
-Mở `https://pickleball.tcaoadm.com/?demo=1` để chạy thử toàn bộ luồng mà không ghi lên Firebase: dữ liệu lưu trong trình duyệt, email hiện ở **BTC → Hộp thư demo**.
+Mở `https://pickleball.vbngroup.net/?demo=1` để chạy thử toàn bộ luồng mà không ghi lên Firebase: dữ liệu lưu trong trình duyệt, email hiện ở **BTC → Hộp thư demo**.
 Đăng nhập demo: gõ tên bất kỳ (quyền quản trị) hoặc tên bắt đầu bằng `checkin` (quyền check-in), không cần mật khẩu.
 Thoát demo: `?demo=0`.
 

@@ -19,7 +19,7 @@ const CONFIG = {
   EVENT_ID: 'vbn-open',
   ADMIN_EMAIL: 'sport.vbngroup@gmail.com',
   ADMIN_EMAILS: ['sport.vbngroup@gmail.com', 'tcaoadm@gmail.com'],
-  SITE_URL: 'https://pickleball.tcaoadm.com/',
+  SITE_URL: 'https://pickleball.vbngroup.net/',
 };
 
 const FS_BASE = 'https://firestore.googleapis.com/v1/projects/' + CONFIG.PROJECT_ID + '/databases/(default)/documents';

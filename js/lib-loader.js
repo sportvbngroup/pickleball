@@ -24,7 +24,7 @@ export const XLSX_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx
 export const JSQR_LIB = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
 
 // Địa chỉ công khai của website: khi chạy thử trên máy, đường dẫn trong QR/email vẫn trỏ về địa chỉ thật.
-export const PUBLIC_BASE = 'https://pickleball.tcaoadm.com/';
+export const PUBLIC_BASE = 'https://pickleball.vbngroup.net/';
 const isLocal = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 
 export function siteUrl(hash = '') {
