@@ -1,0 +1,37 @@
+name: Cap nhat code tu kho phat trien
+
+# Bam "Run workflow" de lay ban moi nhat tu nhanh "site" cua kho phat trien
+# (thanhtam1028/pickleball) ve kho nay, roi GitHub Pages tu dang lai trang.
+# Giu nguyen file CNAME (ten mien pickleball.vbngroup.net) va thu muc .github cua kho nay.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Lay code moi
+        run: |
+          git config user.name "vbn-sync"
+          git config user.email "vbn-sync@users.noreply.github.com"
+          cp CNAME /tmp/CNAME
+          cp -r .github /tmp/dotgithub
+          git fetch https://github.com/thanhtam1028/pickleball.git site
+          git reset --hard FETCH_HEAD
+          cp /tmp/CNAME CNAME
+          rm -rf .github && cp -r /tmp/dotgithub .github
+          git add -A
+          git commit -m "Cap nhat tu kho phat trien ($(git rev-parse --short FETCH_HEAD))" || true
+          git push --force origin HEAD:main
+      - name: Yeu cau GitHub Pages dang lai
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST repos/${{ github.repository }}/pages/builds || true
