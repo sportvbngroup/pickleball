@@ -3,6 +3,7 @@ import { watchSettings, getAsset, getCachedSettings, getCategoryCounts } from '.
 import { categories, featuredSorted, packageFull, packageLabel, safeMapUrl, venueEmbedUrl, registrationIsOpen, deadlineText, categoryFull, aboutBlocks } from '../core/settings.js';
 import { sponsorAssetName } from '../store.js';
 import { myRegs } from './my-profiles.js';
+import { inAppBrowser } from '../core/device.js';
 
 // Ảnh tên giải đầu trang chủ (BTC gửi 09/12/2026). Thay được trong Cài đặt.
 const DEFAULT_TITLE = 'assets/hero-title.webp?v=20261210';
@@ -116,7 +117,8 @@ export function render(el) {
               ${s.dateText ? `<span class="muted small">${icon('calendar')} ${esc(s.dateText)}</span>` : ''}
               ${safeMapUrl(s.venueMap) ? `<a class="btn btn-small" href="${esc(safeMapUrl(s.venueMap))}" target="_blank" rel="noopener">${icon('pin')} Chỉ đường (Google Maps)</a>` : ''}
             </div>
-            <iframe class="venue-map" title="Bản đồ ${esc(s.venue)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="${esc(venueEmbedUrl(s))}"></iframe>
+            ${inAppBrowser() ? '' /* trình duyệt trong Zalo/Facebook thường chặn khung bản đồ Google: chỉ để nút Chỉ đường */
+              : `<iframe class="venue-map" title="Bản đồ ${esc(s.venue)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="${esc(venueEmbedUrl(s))}"></iframe>`}
           </div>
         </section>` : ''}
 

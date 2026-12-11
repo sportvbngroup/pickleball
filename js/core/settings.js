@@ -92,7 +92,8 @@ const VENUE_EMBED_QUERY = 'Pickleball Thanh Đa, 1017 Bình Quới, Cư xá Than
 // Link bản đồ nhúng (không cần khoá API).
 export function venueEmbedUrl(settings) {
   const q = settings.venueMap === DEFAULT_VENUE_MAP || !settings.venue ? VENUE_EMBED_QUERY : settings.venue;
-  return `https://www.google.com/maps?q=${encodeURIComponent(q)}&output=embed`;
+  // Dùng địa chỉ nhúng cổ điển maps.google.com (ổn định hơn www.google.com/maps khi nhúng trên điện thoại).
+  return `https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=16&ie=UTF8&output=embed`;
 }
 
 // Chỉ nhận link http(s) cho nút bản đồ.
