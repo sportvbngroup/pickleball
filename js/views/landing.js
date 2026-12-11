@@ -69,12 +69,6 @@ export function render(el) {
           ${titleImg || s.name.trim().toUpperCase() === 'VBN OPEN'
             ? `<h1 class="hero-title"><img src="${titleImg || DEFAULT_TITLE}" alt="${esc(s.name)}" width="920" height="314" fetchpriority="high" decoding="async"></h1>`
             : `<h1>${esc(s.name)}</h1><div class="tagline">${esc(s.tagline)}</div>`}
-          <div class="hero-meta">
-            ${s.dateText ? `<span>${icon('calendar')} ${esc(s.dateText)}</span>` : ''}
-            ${s.venue ? (safeMapUrl(s.venueMap)
-              ? `<a class="hero-venue" href="${esc(safeMapUrl(s.venueMap))}" target="_blank" rel="noopener">${icon('pin')} ${esc(s.venue.split(' – ')[0])}</a>`
-              : `<span>${icon('pin')} ${esc(s.venue)}</span>`) : ''}
-          </div>
           <div class="hero-cta">
             ${open && cats.length
               ? `<a class="btn btn-lg" href="#/dang-ky">${icon('form')} Đăng ký thi đấu</a>`
@@ -85,6 +79,12 @@ export function render(el) {
       </section>
 
       <div class="container">
+        <div class="event-strip">
+          ${s.dateText ? `<span>${icon('calendar')} ${esc(s.dateText)}</span>` : ''}
+          ${s.venue ? (safeMapUrl(s.venueMap)
+            ? `<a class="hero-venue" href="${esc(safeMapUrl(s.venueMap))}" target="_blank" rel="noopener">${icon('pin')} ${esc(s.venue.split(' – ')[0])}</a>`
+            : `<span>${icon('pin')} ${esc(s.venue)}</span>`) : ''}
+        </div>
         ${sponsorsHtml(s)}
         ${mine.length ? `<div class="info row-between" style="margin-bottom:18px">
           <span>Bạn đã đăng ký ${mine.length} hồ sơ trên máy này.</span>
