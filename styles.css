@@ -390,6 +390,7 @@ div.cat-card .go { color: var(--muted, #5b6474); }
 }
 .hero::before, .hero::after { content: none; }
 .hero-title { margin: 0 0 10px; }
+.hero h1.hero-title { margin-bottom: 14px; } /* cách dòng ngày giờ một chút (11/12/2026) */
 .hero-title img { background: none; box-shadow: none; padding: 0; border-radius: 0; width: min(78vw, 440px); }
 .hero h1:not(.hero-title) { color: var(--red); }
 .hero-meta { color: var(--navy); margin-bottom: 12px; font-size: .95rem; }
