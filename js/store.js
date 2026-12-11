@@ -224,8 +224,10 @@ export async function submitRegistration({ id, categoryId, players: rawPlayers }
   const regRef = ref(fs, 'registrations', id);
   const counterRef = ref(fs, 'counters', cat.id);
   let result = null;
-  try {
-    await fs.runTransaction(fs.db, async (tx) => {
+  // Nhiều người bấm gửi cùng lúc cùng hạng mục sẽ tranh nhau bộ đếm mã VĐV: cho giao dịch thử lại nhiều lần,
+  // rồi tự gửi lại thêm vài lượt (cách nhau ngẫu nhiên) trước khi báo lỗi. An toàn vì mã hồ sơ cố định, không tạo trùng.
+  const busy = (err) => ['aborted', 'failed-precondition', 'unavailable', 'deadline-exceeded', 'resource-exhausted'].includes(err?.code);
+  const runOnce = () => fs.runTransaction(fs.db, async (tx) => {
       const regSnap = await tx.get(regRef);
       if (regSnap.exists()) { result = { reg: regSnap.data(), existed: true }; return; }
       const evSnap = await tx.get(evRef(fs));
@@ -249,7 +251,14 @@ export async function submitRegistration({ id, categoryId, players: rawPlayers }
       hashes.forEach((h) => tx.set(ref(fs, 'dedupe', h), { at: fs.serverTimestamp(), cat: cat.id }));
       tx.set(regRef, reg);
       result = { reg: { ...reg, createdAt: new Date() }, existed: false };
-    });
+    }, { maxAttempts: 10 });
+  try {
+    for (let attempt = 1; ; attempt++) {
+      try { await runOnce(); break; } catch (err) {
+        if (err instanceof StoreError || !busy(err) || attempt >= 4) throw err;
+        await new Promise((r) => setTimeout(r, 400 * attempt + Math.random() * 1200));
+      }
+    }
   } catch (err) {
     if (err instanceof StoreError) throw err;
     console.error(err);
